@@ -99,7 +99,10 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
   function updateHud(){if(!hudEl)return;hudEl.innerHTML='';const heart=make('span','hud-pill hud-lives');if(asset(p.scoring.lifeAsset)){heart.append(img(p.scoring.lifeAsset));heart.append(document.createTextNode(' × '+lives))}else heart.textContent=(p.scoring.lifeIcon||'♥')+' '+lives;const timer=make('span','hud-pill hud-timer','◷ '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'));const stats=make('span','hud-pill hud-score',`★ ${score} · ${answeredCount}/${queue.length} · ${t(19)} ${streak}`);hudEl.append(heart);if(p.scoring.timer)hudEl.append(timer);hudEl.append(stats);for(const [el,key] of [[heart,'lives'],[timer,'timer'],[stats,'score']]){const st=p.hudStyle[key];Object.assign(el.style,{background:st.background,color:st.color,fontFamily:st.fontFamily,fontSize:st.fontSize+'px',width:st.width+'px',height:st.height+'px',borderRadius:st.radius+'px',boxShadow:glow(st)})}const o=p.scene.objects.find(o=>o.kind==='hud');timer.style.left=(600-(o?.x||0))+'px'}
   function nextQuestion(){if(destroyed)return;if(lives<=0)return finish(false);if(index>=queue.length)return finish(true);if(p.scoring.timerMode==='question')seconds=p.scoring.seconds;locked=false;chosen=[];feedback.textContent='';feedback.hidden=true;questionEl.hidden=false;const q=queue[index];ordered=q.type==='order'?shuffled(q.options):[];renderQuestion();updateHud();playSound('question')}
   function renderQuestion(){
-    const q=queue[index];questionEl.innerHTML='';questionEl.append(make('div','question-number',`${t(12)} ${index+1} / ${queue.length}`),mathText(make('h2','question-title'),q.prompt));if(asset(q.asset))questionEl.append(img(q.asset,'question-image'));
+    const q=queue[index],heading=mathText(make('h2','question-title'),q.prompt);
+    questionEl.innerHTML='';
+    questionEl.append(make('div','question-number',`${t(12)} ${index+1} / ${queue.length}`),heading);
+    if(asset(q.asset))questionEl.append(img(q.asset,'question-image'));
     // Genially can sandbox native form submission. Checking uses a normal button, never submit.
     const form=make('div','answer-form');form.setAttribute('role','group');
     const checkAnswer=()=>{ensureAudio();if(locked||state!=='playing')return;let answer;
@@ -121,7 +124,13 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
     }
     else form.append(styleButton(button(p.questionStyle.checkLabel||t(1),checkAnswer),p.questionStyle.buttonStyle));questionEl.append(form);
     positionQuestion();
-    requestAnimationFrame(()=>{if(!options.editor)questionEl.querySelector('input,button')?.focus()})
+    if(!options.editor){
+      // Start keyboard navigation before the choices, without suggesting an answer.
+      heading.tabIndex=-1;
+      questionEl.scrollTop=0;
+      if(q.type==='text')form.querySelector('.text-answer').focus();
+      else heading.focus({preventScroll:true});
+    }
   }
   function resizeResult(st){
     Object.assign(feedback.style,{width:st.width+'px',height:st.height+'px',fontSize:st.fontSize+'px'});

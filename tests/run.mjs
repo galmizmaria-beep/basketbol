@@ -40,6 +40,42 @@ export async function runTests(){
   test('Checking requires no form or change event',()=>{const p=B.defaults();p.titleScreen.enabled=false;p.audio.effects=false;const dom=mount(p);assert.equal(dom.document.body.querySelector('form'),null);const correct=dom.document.body.querySelectorAll('input').find(i=>i.value===p.questions[0].options[0].id);correct.checked=true;dom.document.body.querySelector('.answer-form').querySelector('button').click();assert.match(dom.document.body.querySelector('.game-hud').textContent,/★ 10/);dom.app.destroy()});
   test('Text answer checks on Enter',()=>{const p=B.defaults(),q=B.question('text');q.answers=['3/4'];p.questions=[q];p.titleScreen.enabled=false;p.audio.effects=false;const dom=mount(p),input=dom.document.body.querySelector('input');input.value='0,75';dom.document.body.querySelector('.answer-form').dispatch('keydown',{key:'Enter',target:input,preventDefault(){}});assert.match(dom.document.body.querySelector('.game-hud').textContent,/★ 10/);dom.app.destroy()});
   test('Distinct built-in audio effects unlock on click',()=>{const p=B.defaults();p.questions=[p.questions[0]];p.scoring.lives=1;const calls=[],dom=environment();let resumes=0;const param=()=>({set value(v){calls.push(v)},get value(){return 0},setValueAtTime(v){calls.push(v)},exponentialRampToValueAtTime(){}});class AudioContext{constructor(){this.currentTime=0;this.sampleRate=22050;this.destination={}}resume(){resumes++;return Promise.resolve()}close(){return Promise.resolve()}createGain(){return {gain:param(),connect(){}}}createOscillator(){return {frequency:param(),connect(){},start(){},stop(){}}}createBuffer(_,size){return {getChannelData:()=>new Float32Array(size)}}createBufferSource(){return {connect(){},start(){calls.push('noise')},stop(){}}}createBiquadFilter(){return {frequency:param(),connect(){}}}}dom.env.AudioContext=AudioContext;const c=vm.createContext(dom.env);vm.runInContext(source+'\n'+game+';this.app=mountBasketball(document.body,'+JSON.stringify(p)+')',c);dom.document.body.querySelector('.game-cover').querySelector('button').click();assert(resumes>0);let input=dom.document.body.querySelectorAll('input').find(i=>i.value===p.questions[0].options[0].id);input.checked=true;dom.document.body.querySelector('.answer-form').querySelector('button').click();dom.advanceFrames();assert(calls.includes(523)&&calls.includes(659)&&calls.includes(784));assert(calls.includes(5200)&&calls.includes('noise'));dom.document.body.querySelector('.game-feedback').querySelector('button').click();dom.document.body.querySelector('.game-cover').querySelector('button').click();input=dom.document.body.querySelectorAll('input').find(i=>i.value!==p.questions[0].options[0].id);input.checked=true;dom.document.body.querySelector('.answer-form').querySelector('button').click();dom.advanceFrames();assert(calls.includes(220)&&calls.includes(164));assert(calls.includes(150)&&calls.includes(650));c.app.destroy()});
+  function checkFreshQuestion(game,root=game.document.body){
+    game.advanceFrames();
+    const heading=root.querySelector('.question-title');
+    assert(heading);
+    assert(game.document.activeElement===heading,'Opening a question must not focus the first answer');
+    assert.equal(heading.tabIndex,-1);
+    assert.equal(root.querySelector('.answer-form').querySelector('input:checked'),null);
+  }
+  test('First and subsequent questions start without a highlighted answer',()=>{
+    const p=B.defaults();
+    p.audio.effects=false;
+    p.questions=['single','multiple','oral','order'].map(type=>B.question(type));
+    const game=mount(p),body=game.document.body;
+    body.querySelector('.game-button').click();
+    for(const q of p.questions){
+      checkFreshQuestion(game);
+      const form=body.querySelector('.answer-form');
+      if(q.type==='single'||q.type==='multiple'){
+        const answer=form.querySelectorAll('input').find(input=>input.value===q.options[0].id);
+        answer.focus();
+        game.advanceFrames();
+        assert(game.document.activeElement===answer);
+        answer.checked=true;
+      }
+      form.querySelectorAll('button').at(-1).click();
+      game.advanceFrames();
+      body.querySelector('.game-feedback').querySelector('button').click();
+    }
+    game.app.destroy();
+  });
+  test('Free text still accepts typing immediately',()=>{
+    const p=B.defaults();p.titleScreen.enabled=false;p.questions=[B.question('text')];
+    const game=mount(p);game.advanceFrames();
+    assert(game.document.activeElement===game.document.body.querySelector('.text-answer'));
+    game.app.destroy();
+  });
   const html=await readFile(new URL('index.html',root),'utf8');
   function editor(dom=environment()){
     dom.parseHTML(dom.document.body,html.match(/<body>([\s\S]*?)<script>/)[1]);
@@ -139,6 +175,7 @@ export async function runTests(){
   test('Dragged position survives reload, testing and standalone export without drag controls',()=>{
     tab('style');checkPosition(100,21);
     byId('test').click();preview.querySelector('.game-button').click();
+    checkFreshQuestion(controls,preview);
     checkPosition(100,21);
     assert.equal(preview.querySelector('.movable-question'),null);
     byId('preview').click();
@@ -146,6 +183,7 @@ export async function runTests(){
     exportedGame.parseHTML(body,'<main id="game"></main>');
     vm.runInContext(movedHtml.match(/<script>([\s\S]*?)<\/script>/)[1],vm.createContext(exportedGame.env));
     body.querySelector('.game-button').click();
+    checkFreshQuestion(exportedGame);
     checkPosition(100,21,body);
     assert.equal(body.querySelector('.question-number').onpointerdown,undefined);
   });
