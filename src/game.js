@@ -43,10 +43,34 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
   }
   function glow(style){const hex=/^#[0-9a-f]{6}$/i.test(style.glowColor)?style.glowColor:'#35d7d0';const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(',');return `0 0 ${style.glowSize||0}px rgba(${rgb},${style.glowStrength??.35})`}
   function styleButton(el,style){if(!style)return el;Object.assign(el.style,{background:style.color,color:style.textColor,fontFamily:style.fontFamily||'Arial',fontSize:style.fontSize+'px',width:style.width+'px',minHeight:style.height+'px',borderRadius:style.radius+'px',boxShadow:glow(style)});return el}
-  function styleCover(cover,st){cover.classList.add('custom-cover');Object.assign(cover.style,{width:'1200px',height:'675px',minHeight:'675px',borderRadius:'0px',boxShadow:glow(st),color:st.textColor,fontFamily:st.fontFamily});const bg=make('div','cover-background');Object.assign(bg.style,{backgroundColor:st.color,backgroundImage:asset(st.background)?`url("${asset(st.background)}")`:'',opacity:st.backgroundOpacity??1,borderRadius:'0px'});cover.append(bg)}
+  function showCover(st,heading,details,label,action,{timeout=false,trophy=false}={}){
+    scene.innerHTML='';
+    background(st);
+    const cover=make('section','game-cover');
+    Object.assign(cover.style,{color:st.textColor,fontFamily:st.fontFamily});
+    if(st!==p.titleScreen){
+      cover.classList.add('custom-cover');
+      Object.assign(cover.style,{width:'1200px',height:'675px',borderRadius:'0px',boxShadow:'inset '+glow(st)});
+    }
+    if(timeout)cover.classList.add('timeout-cover');
+    if(trophy)cover.append(make('div','cover-trophy','🏆'));
+    const title=make('h1','',heading),subtitle=make('p','cover-subtitle',st.subtitle);
+    title.style.fontSize=st.titleSize+'px';
+    subtitle.style.fontSize=st.subtitleSize+'px';
+    cover.append(title,subtitle);
+    if(details)cover.append(make('p','cover-rules',details));
+    const control=styleButton(button(label,action),st.buttonStyle);
+    cover.append(control);
+    scene.append(cover);
+    if(timeout&&!options.editor)control.focus();
+  }
   function startMusic(){if(p.audio.music&&asset(p.audio.assets.music)){music?.pause();music=new Audio(asset(p.audio.assets.music));music.loop=true;music.volume=p.audio.volume/100;music.play().catch(()=>{})}}
   function clearTimers(){clearInterval(tick);tick=null;clearTimeout(advanceTimer);advanceTimer=null;if(animation){cancelAnimationFrame(animation);animation=null}activeAnimations.forEach(a=>a.cancel());activeAnimations=[]}
-  function title(){state='title';scene.innerHTML='';background(p.titleScreen);const wrap=make('section','game-cover');wrap.style.color=p.titleScreen.textColor;wrap.style.fontFamily=p.titleScreen.fontFamily;wrap.append(make('div','cover-ball','🏀'),make('h1','',p.titleScreen.title||p.meta.name),make('p','cover-subtitle',p.titleScreen.subtitle),make('p','cover-rules',p.titleScreen.rules),styleButton(button(p.titleScreen.button||t(0),start),p.titleScreen.buttonStyle));wrap.querySelector('h1').style.fontSize=p.titleScreen.titleSize+'px';wrap.querySelector('.cover-subtitle').style.fontSize=p.titleScreen.subtitleSize+'px';scene.append(wrap)}
+  function title(){
+    state='title';
+    const st=p.titleScreen;
+    showCover(st,st.title||p.meta.name,st.rules,st.button||t(0),start);
+  }
   function start(){clearTimers();index=score=streak=correctCount=answeredCount=wrongCount=0;lives=p.scoring.lives;seconds=p.scoring.seconds;locked=false;queue=p.scoring.random?shuffled(p.questions):[...p.questions];state='playing';startMusic();court();nextQuestion();if(p.scoring.timer&&!options.editor)tick=setInterval(()=>{if(state!=='playing'||locked)return;seconds--;updateHud();if(seconds<=0)timeout()},1000)}
   let objectEls={},hudEl,questionEl,feedback;
   const unlockAudio=()=>{ensureAudio();if(state==='playing'&&p.audio.music){if(!music)startMusic();else music.play().catch(()=>{})}};root.addEventListener('pointerdown',unlockAudio);root.addEventListener('keydown',unlockAudio);
@@ -76,11 +100,30 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
     if(['single','multiple'].includes(q.type)){const opts=q.shuffle?shuffled(q.options):q.options;for(const o of opts){const label=make('label','answer-option');const input=make('input');input.type=q.type==='single'?'radio':'checkbox';input.name='answer';input.value=o.id;input.onchange=()=>{chosen=q.type==='single'?[o.id]:[...form.querySelectorAll('input:checked')].map(el=>el.value)};label.append(input,mathText(make('span',''),o.text));if(asset(o.asset))label.append(img(o.asset,'option-image'));form.append(label)}}
     if(q.type==='text'){const input=make('input','text-answer');input.type='text';input.placeholder=t(13);input.setAttribute('aria-label',t(13));input.autocomplete='off';input.required=true;form.append(input)}
     if(q.type==='order'){form.append(make('p','order-hint',t(17)));const list=make('div','order-list');form.append(list);let dragId='';const draw=()=>{list.innerHTML='';ordered.forEach((o,i)=>{const row=make('div','order-row');row.draggable=true;row.ondragstart=ev=>{dragId=o.id;ev.dataTransfer.setData('text/plain',o.id)};row.ondragover=ev=>ev.preventDefault();row.ondrop=ev=>{ev.preventDefault();const from=ordered.findIndex(x=>x.id===dragId);if(from<0)return;const [item]=ordered.splice(from,1);ordered.splice(i,0,item);draw()};row.append(mathText(make('span',''),`${i+1}. ${o.text}`));for(const d of [-1,1]){const b=button(d<0?'↑':'↓',()=>{const j=i+d;if(j<0||j>=ordered.length)return;[ordered[i],ordered[j]]=[ordered[j],ordered[i]];draw();list.children[j].querySelector('button').focus()},'order-move');b.setAttribute('aria-label',`${o.text} ${d<0?'↑':'↓'}`);b.disabled=i+d<0||i+d>=ordered.length;row.append(b)}list.append(row)})};draw()}
-    if(q.type==='oral'){if(q.oralMode==='continue')form.append(button(t(5),()=>submit(true)));else form.append(button(t(3),()=>submit(true)),button(t(4),()=>submit(false),'secondary'))}
+    if(q.type==='oral'){
+      const oralButton=(label,good)=>styleButton(button(label,()=>submit(good)),p.questionStyle.buttonStyle);
+      if(q.oralMode==='continue')form.append(oralButton(t(5),true));
+      else form.append(oralButton(t(3),true),oralButton(t(4),false));
+    }
     else form.append(styleButton(button(p.questionStyle.checkLabel||t(1),checkAnswer),p.questionStyle.buttonStyle));questionEl.append(form);requestAnimationFrame(()=>{if(!options.editor)questionEl.querySelector('input,button')?.focus()})
   }
-  function resultWindow(good,q,action){const st=p.resultScreen;feedback.hidden=false;feedback.classList.toggle('incorrect',!good);feedback.innerHTML='';Object.assign(feedback.style,{background:st.background,color:st.color,fontFamily:st.fontFamily,fontSize:st.fontSize+'px',width:st.width+'px',minHeight:st.height+'px',borderRadius:st.radius+'px',boxShadow:glow(st)});feedback.append(mathText(make('p'),(good?(st.correctText||t(3)):(st.incorrectText||t(4)))+(q?.explanation?' — '+q.explanation:'')));let continued=false;const next=styleButton(button(st.button||p.questionStyle.nextLabel||t(2),()=>{if(continued)return;continued=true;action()}),st.buttonStyle);feedback.append(next);next.focus()}
-  function timeout(){if(locked||state!=='playing')return;locked=true;questionEl.hidden=true;playSound('wrong');const st=p.timeoutScreen,cover=make('section','game-cover timeout-cover');styleCover(cover,st);const heading=make('h1','',st.title||t(14));heading.style.fontSize=st.titleSize+'px';const subtitle=make('p','cover-subtitle',st.subtitle);subtitle.style.fontSize=st.subtitleSize+'px';cover.append(heading,subtitle,styleButton(button(st.button||t(2),()=>{cover.remove();if(options.editor)return;if(p.scoring.timeout==='end'){lives=0;finish(false);return}if(p.scoring.timeout==='extend'){seconds=30;locked=false;questionEl.hidden=false;updateHud();return}lives--;streak=0;wrongCount++;answeredCount++;index++;if(p.scoring.timerMode==='total')seconds=p.scoring.seconds;nextQuestion()}),st.buttonStyle));scene.append(cover);cover.querySelector('button').focus()}
+  function resultWindow(good,q,action){const st=p.resultScreen;feedback.hidden=false;feedback.classList.toggle('incorrect',!good);feedback.innerHTML='';Object.assign(feedback.style,{background:st.background,color:st.color,fontFamily:st.fontFamily,fontSize:st.fontSize+'px',width:st.width+'px',minHeight:st.height+'px',borderRadius:st.radius+'px',boxShadow:glow(st)});feedback.append(mathText(make('p'),(good?(st.correctText||t(3)):(st.incorrectText||t(4)))+(q?.explanation?' — '+q.explanation:'')));let continued=false;const next=styleButton(button(st.button||p.questionStyle.nextLabel||t(2),()=>{if(continued)return;continued=true;action()}),st.buttonStyle);feedback.append(next);if(!options.editor)next.focus()}
+  function timeout(){
+    if(locked||state!=='playing')return;
+    locked=true;playSound('wrong');
+    // Keep the live inputs and their answers off the slide until play resumes.
+    const layers=[...scene.children],st=p.timeoutScreen;
+    showCover(st,st.title||t(14),'',st.button||t(2),()=>{
+      if(options.editor)return;
+      if(p.scoring.timeout==='end'){lives=0;finish(false);return}
+      scene.innerHTML='';
+      scene.append(...layers);
+      if(p.scoring.timeout==='extend'){seconds=30;locked=false;updateHud();return}
+      lives--;streak=0;wrongCount++;answeredCount++;index++;
+      if(p.scoring.timerMode==='total')seconds=p.scoring.seconds;
+      nextQuestion();
+    },{timeout:true});
+  }
   function submit(good){
     if(locked||state!=='playing')return;locked=true;questionEl.querySelectorAll('button,input').forEach(el=>el.disabled=true);questionEl.hidden=true;
     const q=queue[index];answeredCount++;if(good){correctCount++;streak++;score+=q.points;if(p.scoring.bonusEvery>0&&streak%p.scoring.bonusEvery===0){score+=p.scoring.bonusPoints;playSound('bonus')}}else{lives--;wrongCount++;streak=0;playSound('life')}
@@ -94,8 +137,14 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
     const duration=reduced?180:Math.max(350,1100/p.ball.speed);let elapsed=0,last=null;
     const step=now=>{if(destroyed)return;if(last!==null)elapsed+=now-last;last=now;const progress=Math.min(1,elapsed/duration);const x=b.x+(target.x-b.x)*progress,y=b.y+(target.y-b.y)*progress-(reduced?0:4*p.ball.arc*progress*(1-progress));ball.style.left=x+'px';ball.style.top=y+'px';ball.style.rotate=(progress*480)+'deg';if(progress<1){animation=requestAnimationFrame(step);return}animation=null;playSound(good?'swish':'impact');if(ball.animate&&!reduced)activeAnimations.push(ball.animate([{left:target.x+'px',top:target.y+'px'},{left:(target.x+(good?0:-35))+'px',top:(target.y+(good?60:125))+'px',offset:.7},{left:(target.x+(good?0:-48))+'px',top:(target.y+(good?85:85))+'px'}],{duration:350,easing:'ease-out'}));if(good&&hoop?.animate&&!reduced)activeAnimations.push(hoop.animate([{scale:'1'},{scale:'1.03'},{scale:'1'}],{duration:250}));ball.style.left=b.x+'px';ball.style.top=b.y+'px';ball.style.rotate='0deg';if(hero){hero.innerHTML='';if(asset(p.player.idle)||asset(p.scene.objects.find(o=>o.id==='player')?.asset))hero.append(img(p.player.idle||p.scene.objects.find(o=>o.id==='player').asset));else hero.innerHTML=basketballArt('player',e(p.player.name))}done()};animation=requestAnimationFrame(step)
   }
-  function finish(win){win=win&&lives>0;clearTimers();state='finished';locked=false;music?.pause();playSound(win?'win':'lose');scene.innerHTML='';const screen=win?p.winScreen:p.loseScreen;background({color:'transparent'});const cover=make('section','game-cover');styleCover(cover,screen);cover.style.color=screen.textColor||'#ffffff';cover.style.fontFamily=screen.fontFamily;cover.append(make('div','cover-ball',win?'🏆':'🏀'),make('h1','',screen.title||t(win?9:10)),make('p','cover-subtitle',screen.subtitle),make('p','cover-rules',`${t(11)}: ${score} · ${t(18)}: ${answeredCount}/${queue.length} · ✓ ${correctCount} · ✕ ${wrongCount} · ${p.scoring.lifeIcon||'♥'} ${lives}/${p.scoring.lives}`),styleButton(button(screen.button||t(8),start),screen.buttonStyle));cover.querySelector('h1').style.fontSize=screen.titleSize+'px';cover.querySelector('.cover-subtitle').style.fontSize=screen.subtitleSize+'px';scene.append(cover)}
-  if(['correct','incorrect','timeout'].includes(options.screen)){queue=p.questions;state='playing';court();questionEl.hidden=true;if(options.screen==='timeout')timeout();else resultWindow(options.screen==='correct',null,()=>{})}else if(options.screen==='win'||options.screen==='lose'){queue=p.questions;finish(options.screen==='win')}else if(options.screen==='court'){queue=p.questions;court();questionEl.hidden=true}else if(options.screen==='title'||p.titleScreen.enabled)title();else start();
+  function finish(win){
+    win=win&&lives>0;
+    clearTimers();state='finished';locked=false;music?.pause();playSound(win?'win':'lose');
+    const st=win?p.winScreen:p.loseScreen;
+    const stats=`${t(11)}: ${score} · ${t(18)}: ${answeredCount}/${queue.length} · ✓ ${correctCount} · ✕ ${wrongCount} · ${p.scoring.lifeIcon||'♥'} ${lives}/${p.scoring.lives}`;
+    showCover(st,st.title||t(win?9:10),stats,st.button||t(8),start,{trophy:win});
+  }
+  if(options.screen==='timeout'){state='playing';timeout()}else if(['correct','incorrect'].includes(options.screen)){queue=p.questions;state='playing';court();questionEl.hidden=true;resultWindow(options.screen==='correct',null,()=>{})}else if(options.screen==='win'||options.screen==='lose'){queue=p.questions;finish(options.screen==='win')}else if(options.screen==='court'){queue=p.questions;court();questionEl.hidden=true}else if(options.screen==='title'||p.titleScreen.enabled)title();else start();
   return {destroy(){destroyed=true;clearTimers();observer.disconnect();music?.pause();activeSounds.forEach(a=>{a.pause?.();try{a.stop?.()}catch{}});audioContext?.close().catch(()=>{});root.removeEventListener('pointerdown',unlockAudio);root.removeEventListener('keydown',unlockAudio);root.innerHTML=''},start};
 }
 function basketballArt(kind,label='') {

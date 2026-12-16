@@ -18,7 +18,7 @@ export function environment(){
     setAttribute(key,value){this.attributes[key]=String(value);if(key==='class')this.className=value;if(key==='id')this.id=value;if(key==='type')this.type=value;if(key==='value')this.value=value;if(key==='min'||key==='max'||key==='name')this[key]=value;if(key==='hidden')this.hidden=true;if(key==='disabled')this.disabled=true;if(key==='checked')this.checked=true;if(key.startsWith('data-'))this.dataset[key.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=value}
     getAttribute(key){return this.attributes[key]}
     addEventListener(name,fn){(this.listeners[name]||=[]).push(fn)}removeEventListener(name,fn){this.listeners[name]=(this.listeners[name]||[]).filter(x=>x!==fn)}
-    dispatch(name,event={}){for(const fn of this.listeners[name]||[])fn({...event,target:event.target||this});this['on'+name]?.({...event,target:event.target||this})}
+    dispatch(name,event={}){for(const fn of this.listeners[name]||[])fn({type:name,...event,target:event.target||this});this['on'+name]?.({type:name,...event,target:event.target||this})}
     focus(){document.activeElement=this}select(){}setPointerCapture(){}
     click(){if(this.disabled)return;if(this.tagName==='A')downloads.push({name:this.download,url:this.href});this.dispatch('click')}
     animate(){return {pause(){},play(){},cancel(){}}}

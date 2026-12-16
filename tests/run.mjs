@@ -41,7 +41,175 @@ export async function runTests(){
   test('Text answer checks on Enter',()=>{const p=B.defaults(),q=B.question('text');q.answers=['3/4'];p.questions=[q];p.titleScreen.enabled=false;p.audio.effects=false;const dom=mount(p),input=dom.document.body.querySelector('input');input.value='0,75';dom.document.body.querySelector('.answer-form').dispatch('keydown',{key:'Enter',target:input,preventDefault(){}});assert.match(dom.document.body.querySelector('.game-hud').textContent,/★ 10/);dom.app.destroy()});
   test('Distinct built-in audio effects unlock on click',()=>{const p=B.defaults();p.questions=[p.questions[0]];p.scoring.lives=1;const calls=[],dom=environment();let resumes=0;const param=()=>({set value(v){calls.push(v)},get value(){return 0},setValueAtTime(v){calls.push(v)},exponentialRampToValueAtTime(){}});class AudioContext{constructor(){this.currentTime=0;this.sampleRate=22050;this.destination={}}resume(){resumes++;return Promise.resolve()}close(){return Promise.resolve()}createGain(){return {gain:param(),connect(){}}}createOscillator(){return {frequency:param(),connect(){},start(){},stop(){}}}createBuffer(_,size){return {getChannelData:()=>new Float32Array(size)}}createBufferSource(){return {connect(){},start(){calls.push('noise')},stop(){}}}createBiquadFilter(){return {frequency:param(),connect(){}}}}dom.env.AudioContext=AudioContext;const c=vm.createContext(dom.env);vm.runInContext(source+'\n'+game+';this.app=mountBasketball(document.body,'+JSON.stringify(p)+')',c);dom.document.body.querySelector('.game-cover').querySelector('button').click();assert(resumes>0);let input=dom.document.body.querySelectorAll('input').find(i=>i.value===p.questions[0].options[0].id);input.checked=true;dom.document.body.querySelector('.answer-form').querySelector('button').click();dom.advanceFrames();assert(calls.includes(523)&&calls.includes(659)&&calls.includes(784));assert(calls.includes(5200)&&calls.includes('noise'));dom.document.body.querySelector('.game-feedback').querySelector('button').click();dom.document.body.querySelector('.game-cover').querySelector('button').click();input=dom.document.body.querySelectorAll('input').find(i=>i.value!==p.questions[0].options[0].id);input.checked=true;dom.document.body.querySelector('.answer-form').querySelector('button').click();dom.advanceFrames();assert(calls.includes(220)&&calls.includes(164));assert(calls.includes(150)&&calls.includes(650));c.app.destroy()});
   const html=await readFile(new URL('index.html',root),'utf8');
-  const dom=environment();const body=html.match(/<body>([\s\S]*?)<script>/)[1];dom.parseHTML(dom.document.body,body);const context=vm.createContext(dom.env);for(const match of html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(match[1],context);
+  function editor(dom=environment()){
+    dom.parseHTML(dom.document.body,html.match(/<body>([\s\S]*?)<script>/)[1]);
+    const context=vm.createContext(dom.env);
+    for(const match of html.matchAll(/<script>([\s\S]*?)<\/script>/g))vm.runInContext(match[1],context);
+    return dom;
+  }
+  const dom=editor();
+  function noBall(root){
+    assert(root.querySelector('.game-cover'));
+    assert.equal(root.querySelector('.object-ball'),null);
+    assert.equal(root.querySelector('.cover-ball'),null);
+    assert(!root.textContent.includes('🏀'));
+  }
+  test('Timeout removes the court and preserves the answer on extension',()=>{
+    const p=B.defaults();
+    p.titleScreen.enabled=false;p.audio.effects=false;p.scoring.timer=true;
+    p.scoring.seconds=1;p.scoring.timeout='extend';p.timeoutScreen.backgroundOpacity=0;
+    p.questions=[B.question('text')];
+    const game=mount(p),body=game.document.body;
+    body.querySelector('.text-answer').value='Ответ';
+    const tick=[...game.timers.values()][0];
+    tick();noBall(body);
+    assert.equal(body.querySelector('.screen-background').style.opacity,0);
+    body.querySelector('.timeout-cover').querySelector('button').click();
+    assert(body.querySelector('.object-ball'));
+    assert.equal(body.querySelector('.text-answer').value,'Ответ');
+    body.querySelector('.answer-form').querySelector('button').click();
+    game.advanceFrames();
+    assert.match(body.querySelector('.game-feedback').textContent,/Верно/);
+    game.app.destroy();
+  });
+  const controls=editor(),byId=id=>controls.document.getElementById(id);
+  const tab=name=>byId('tabs').onclick({target:{dataset:{tab:name}}});
+  const preview=byId('preview-root'),settings=byId('settings');
+  const change=(path,n)=>{
+    const field=settings.querySelector('[data-path="'+path+'"]');
+    field.focus();field.dispatch('focus');field.value=String(n);field.dispatch('input');field.dispatch('change');
+    assert.equal(controls.document.activeElement,field,path);
+  };
+  async function save(){
+    byId('save-project').click();
+    return JSON.parse(await controls.downloads.filter(d=>d.blob).at(-1).blob.text());
+  }
+  async function load(project){
+    byId('project-file').files=[new Blob([JSON.stringify(project)])];
+    await byId('project-file').onchange();
+    assert.equal(byId('toast').textContent,'Проект восстановлен');
+  }
+  await load(B.defaults());
+  test('Answer preview never replaces the selected final screen',()=>{
+    tab('final');settings.querySelector('[data-screen="win"]').click();
+    tab('result');settings.querySelector('[data-screen="incorrect"]').click();
+    change('resultScreen.glowSize',41);
+    assert(preview.querySelector('.incorrect'));
+    tab('final');noBall(preview);
+    assert.match(preview.textContent,/Отличная игра/);
+  });
+  const covers=['title','win','lose','timeout'];
+  const show=name=>{
+    tab(name==='title'?'title':'final');
+    if(name!=='title')settings.querySelector('[data-screen="'+name+'"]').click();
+  };
+  function checkCover(root,heading,subtitle,button){
+    noBall(root);
+    assert.equal(root.querySelector('h1').style.fontSize,heading+'px');
+    assert.equal(root.querySelector('.cover-subtitle').style.fontSize,subtitle+'px');
+    assert.equal(root.querySelector('.game-button').style.fontSize,button+'px');
+  }
+  test('Title, subtitle and button sizes change independently on each screen',()=>{
+    for(const [i,name] of covers.entries()){
+      show(name);
+      const path=name+'Screen.';
+      change(path+'titleSize',60+i);
+      change(path+'buttonStyle.fontSize',18+i);
+      checkCover(preview,60+i,27,18+i);
+      change(path+'subtitleSize',38-i);
+      checkCover(preview,60+i,38-i,18+i);
+      change(path+'buttonStyle.fontSize',22+i);
+      checkCover(preview,60+i,38-i,22+i);
+      change(path+'backgroundOpacity',0);
+      checkCover(preview,60+i,38-i,22+i);
+    }
+  });
+  const saved=await save();
+  await load(B.defaults());await load(saved);
+  test('JSON reload keeps independent fonts and transparent screens without a ball',()=>{
+    for(const [i,name] of covers.entries()){
+      show(name);checkCover(preview,60+i,38-i,22+i);
+      assert.equal(preview.querySelector('.screen-background').style.opacity,0);
+    }
+    tab('scene');assert(preview.querySelector('.object-ball'));
+  });
+  const restored=environment();
+  function request(result){
+    const req={result};
+    queueMicrotask(()=>req.onsuccess());
+    return req;
+  }
+  restored.env.indexedDB.open=()=>request({transaction:()=>({objectStore:()=>({get:()=>request(saved)})})});
+  editor(restored);
+  await new Promise(resolve=>setImmediate(resolve));
+  test('Restoring autosave keeps cover settings and the court separate',()=>{
+    const id=name=>restored.document.getElementById(name);
+    id('modal-actions').querySelector('button').click();
+    assert.equal(id('toast').textContent,'Автосохранение восстановлено');
+    for(const [i,name] of covers.entries()){
+      id('tabs').onclick({target:{dataset:{tab:name==='title'?'title':'final'}}});
+      if(name!=='title')id('settings').querySelector('[data-screen="'+name+'"]').click();
+      checkCover(id('preview-root'),60+i,38-i,22+i);
+    }
+  });
+  test('Project volume shortcut opens the single master volume control',()=>{
+    tab('project');settings.querySelector('[data-action="audio"]').click();
+    assert(settings.querySelector('[data-path="audio.volume"]'));
+  });
+  const expected=await save(),paths=new Set();
+  let ranges=0,numbers=0;
+  for(const entry of byId('tabs').querySelectorAll('[data-tab]')){
+    tab(entry.dataset.tab);
+    for(const field of settings.querySelectorAll('[data-path]')){
+      if(!['number','range'].includes(field.type))continue;
+      const path=field.dataset.path;
+      assert(!paths.has(path),'Duplicate setting '+path);paths.add(path);
+      if(field.type==='range')ranges++;else numbers++;
+      const keys=path.split('.'),key=keys.pop(),target=keys.reduce((obj,k)=>obj[k],expected);
+      assert.equal(Number(field.value),target[key],path);
+      const value=Number(field.value)===Number(field.min)?Number(field.max):Number(field.min);
+      change(path,value);
+      target[key]=value;
+      assert.deepEqual(await save(),expected,'Only '+path+' should change');
+      if(path.endsWith('.backgroundOpacity')){
+        noBall(preview);
+        assert.equal(preview.querySelector('.screen-background').style.opacity,value);
+      }
+      if(['glowStrength','glowSize','radius'].includes(key)){
+        const element=path.includes('.buttonStyle.')?'.game-button':
+          path.startsWith('hudStyle.')?'.hud-'+keys[1]:
+          path.startsWith('questionStyle.')?'.question-panel':
+          path.startsWith('resultScreen.')?'.game-feedback':'.game-cover';
+        const style=preview.querySelector(element).style;
+        if(path==='questionStyle.radius')assert.equal(preview.querySelector('.game-scene').style['--q-radius'],value+'px');
+        else if(key==='radius')assert.equal(style.borderRadius,value+'px',path);
+        else assert(style.boxShadow.includes('0 0 '+target.glowSize+'px rgba(')&&
+          style.boxShadow.includes(','+target.glowStrength+')'),path);
+      }
+    }
+  }
+  test('Every range and number control writes only its own project field',()=>{
+    assert.equal(ranges,49);assert.equal(numbers,50);
+  });
+  tab('scene');
+  for(const field of byId('inspector').querySelectorAll('[data-path]')){
+    const path=field.dataset.path,[,,index,key]=path.split('.');
+    const value=Number(field.value)===Number(field.min)?Number(field.max):Number(field.min);
+    const current=byId('inspector').querySelector('[data-path="'+path+'"]');
+    current.value=String(value);current.dispatch('change');
+    expected.scene.objects[index][key]=value;
+    assert.deepEqual(await save(),expected,'Only '+path+' should change');
+    numbers++;
+  }
+  tab('questions');
+  settings.querySelectorAll('[data-question]')[2].click();
+  change('questions.2.tolerance',0.01);
+  expected.questions[2].tolerance=0.01;
+  const withTolerance=await save();
+  test('Object inspector values and fractional answer tolerance remain independent',()=>{
+    assert.deepEqual(withTolerance,expected);
+  });
+  numbers++;
   test('Editor initialization and all panels',()=>{assert(dom.document.getElementById('settings').textContent.includes('Язык игры'));const tabs=dom.document.getElementById('tabs');for(const name of ['title','scene','player','equipment','questions','style','scoring','audio','final','accessibility','export','project']){tabs.onclick({target:{dataset:{tab:name}}});assert(dom.document.getElementById('settings').textContent.length>20)}});
   test('Question creation, undo and redo',()=>{const tabs=dom.document.getElementById('tabs');tabs.onclick({target:{dataset:{tab:'questions'}}});const before=dom.document.getElementById('settings').querySelectorAll('[data-question]').length;dom.document.getElementById('settings').querySelector('[data-action="add-question"]').click();assert.equal(dom.document.getElementById('settings').querySelectorAll('[data-question]').length,before+1);dom.document.getElementById('undo').click();assert.equal(dom.document.getElementById('settings').querySelectorAll('[data-question]').length,before);dom.document.getElementById('redo').click();assert.equal(dom.document.getElementById('settings').querySelectorAll('[data-question]').length,before+1);dom.document.getElementById('undo').click()});
   test('Object drag, resize and undo',()=>{dom.document.getElementById('tabs').onclick({target:{dataset:{tab:'player'}}});let hero=dom.document.body.querySelector('.object-player');hero.onpointerdown({button:0,clientX:0,clientY:0,pointerId:1,target:hero,preventDefault(){}});hero.dispatch('pointermove',{clientX:20,clientY:10});hero.dispatch('pointerup');const x=dom.document.getElementById('inspector').querySelector('[data-path="scene.objects.0.x"]');assert.equal(Number(x.value),B.defaults().scene.objects[0].x+20);hero=dom.document.body.querySelector('.object-player');const handle=hero.querySelector('[data-corner="se"]');hero.onpointerdown({button:0,clientX:0,clientY:0,pointerId:2,target:handle,preventDefault(){}});hero.dispatch('pointermove',{clientX:25,clientY:25,shiftKey:false});hero.dispatch('pointerup');assert.equal(Number(dom.document.getElementById('inspector').querySelector('[data-path="scene.objects.0.w"]').value),B.defaults().scene.objects[0].w+25);dom.document.getElementById('undo').click();assert.equal(Number(dom.document.getElementById('inspector').querySelector('[data-path="scene.objects.0.w"]').value),B.defaults().scene.objects[0].w);dom.document.getElementById('undo').click()});
@@ -58,5 +226,5 @@ export async function runTests(){
   test('Genially optimization compresses actual runnable code',()=>{const controls=dom.document.getElementById('modal-actions');assert(controls);controls.children.find(button=>button.textContent==='Скачать код').click()});
   const packedCode=await dom.downloads.filter(d=>d.blob).at(-1).blob.text();
   test('Compressed Genially code is smaller and round-trips exactly',()=>{const encoded=packedCode.match(/srcdoc="([\s\S]*?)"><\/iframe>/)[1];const loader=encoded.replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');const payload=loader.match(/atob\("([A-Za-z0-9+/=]+)"\)/)[1];const unpacked=gunzipSync(Buffer.from(payload,'base64')).toString();assert(unpacked.includes('mountBasketball'));assert(unpacked.includes('BasketballMath'));assert(!unpacked.includes('<form'));assert(!unpacked.includes('type="submit"'));assert(new Blob([packedCode]).size<new Blob([light]).size);const gdom=environment(),c=vm.createContext(gdom.env);const rootEl=gdom.document.createElement('main');rootEl.id='game';gdom.document.body.append(rootEl);vm.runInContext(unpacked.match(/<script>([\s\S]*?)<\/script>/)[1],c);assert.match(gdom.document.body.textContent,/onerror=alert/)});
-  return {passed,exportBytes:new Blob([exported]).size,editorBytes:new Blob([html]).size,geniallyBytes:new Blob([packedCode]).size};
+  return {passed,ranges,numbers,exportBytes:new Blob([exported]).size,editorBytes:new Blob([html]).size,geniallyBytes:new Blob([packedCode]).size};
 }
