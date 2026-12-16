@@ -73,13 +73,27 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
   }
   function start(){clearTimers();index=score=streak=correctCount=answeredCount=wrongCount=0;lives=p.scoring.lives;seconds=p.scoring.seconds;locked=false;queue=p.scoring.random?shuffled(p.questions):[...p.questions];state='playing';startMusic();court();nextQuestion();if(p.scoring.timer&&!options.editor)tick=setInterval(()=>{if(state!=='playing'||locked)return;seconds--;updateHud();if(seconds<=0)timeout()},1000)}
   let objectEls={},hudEl,questionEl,feedback;
+  // Measure in slide pixels, independent of the viewport scale. A taller question
+  // can move up to fit without changing the saved position for shorter questions.
+  function positionQuestion(x=p.questionStyle.x,y=p.questionStyle.y){
+    p.questionStyle.x=x;
+    p.questionStyle.y=y;
+    const left=Math.max(0,Math.min(1200-p.questionStyle.width,Math.round(x)));
+    const top=Math.max(0,Math.min(675-(questionEl.offsetHeight||0),Math.round(y)));
+    questionEl.style.left=left+'px';
+    questionEl.style.top=top+'px';
+    return {x:left,y:top};
+  }
+  const questionObserver=new ResizeObserver(()=>positionQuestion());
   const unlockAudio=()=>{ensureAudio();if(state==='playing'&&p.audio.music){if(!music)startMusic();else music.play().catch(()=>{})}};root.addEventListener('pointerdown',unlockAudio);root.addEventListener('keydown',unlockAudio);
   function court(){scene.innerHTML='';background(p.scene);objectEls={};
     const floor=make('div','court-floor');floor.style.backgroundColor=p.scene.floor;floor.style.opacity=p.scene.floorOpacity;if(p.scene.lines)floor.classList.add('court-lines');scene.append(floor,make('div','arena-lights'));
     const shade=make('div','scene-shade');shade.style.opacity=p.scene.dimming;scene.append(shade);
     for(const o of [...p.scene.objects].sort((a,b)=>a.z-b.z)){if(o.hidden)continue;const el=make('div','scene-object object-'+o.kind);el.dataset.object=o.id;Object.assign(el.style,{left:o.x+'px',top:o.y+'px',width:o.w+'px',height:o.h+'px',zIndex:o.z,opacity:o.opacity,transform:`rotate(${o.rotation}deg) scaleX(${o.flip?-1:1})`});
       if(o.kind==='hud'){hudEl=el;el.classList.add('game-hud')}else if(o.asset||o.kind==='player'&&p.player.idle){el.append(img(o.asset||p.player.idle));el.setAttribute('aria-label',o.name)}else el.innerHTML=basketballArt(o.art||o.kind,e(o.name));objectEls[o.id]=el;scene.append(el)}
-    questionEl=make('section','question-panel');questionEl.setAttribute('aria-label',t(12));Object.assign(questionEl.style,{left:p.questionStyle.x+'px',top:p.questionStyle.y+'px',width:p.questionStyle.width+'px',borderWidth:p.questionStyle.border+'px',borderColor:p.questionStyle.borderColor,boxShadow:p.questionStyle.shadow?glow(p.questionStyle)+', 0 18px 50px #001b3250':'none'});scene.append(questionEl);
+    questionEl=make('section','question-panel');questionEl.setAttribute('aria-label',t(12));Object.assign(questionEl.style,{width:p.questionStyle.width+'px',borderWidth:p.questionStyle.border+'px',borderColor:p.questionStyle.borderColor,boxShadow:p.questionStyle.shadow?glow(p.questionStyle)+', 0 18px 50px #001b3250':'none'});scene.append(questionEl);
+    questionObserver.disconnect();
+    questionObserver.observe(questionEl);
     feedback=make('div','game-feedback');feedback.hidden=true;feedback.setAttribute('role','dialog');feedback.setAttribute('aria-live','polite');scene.append(feedback);updateHud();
   }
   function updateHud(){if(!hudEl)return;hudEl.innerHTML='';const heart=make('span','hud-pill hud-lives');if(asset(p.scoring.lifeAsset)){heart.append(img(p.scoring.lifeAsset));heart.append(document.createTextNode(' × '+lives))}else heart.textContent=(p.scoring.lifeIcon||'♥')+' '+lives;const timer=make('span','hud-pill hud-timer','◷ '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'));const stats=make('span','hud-pill hud-score',`★ ${score} · ${answeredCount}/${queue.length} · ${t(19)} ${streak}`);hudEl.append(heart);if(p.scoring.timer)hudEl.append(timer);hudEl.append(stats);for(const [el,key] of [[heart,'lives'],[timer,'timer'],[stats,'score']]){const st=p.hudStyle[key];Object.assign(el.style,{background:st.background,color:st.color,fontFamily:st.fontFamily,fontSize:st.fontSize+'px',width:st.width+'px',height:st.height+'px',borderRadius:st.radius+'px',boxShadow:glow(st)})}const o=p.scene.objects.find(o=>o.kind==='hud');timer.style.left=(600-(o?.x||0))+'px'}
@@ -105,7 +119,9 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
       if(q.oralMode==='continue')form.append(oralButton(t(5),true));
       else form.append(oralButton(t(3),true),oralButton(t(4),false));
     }
-    else form.append(styleButton(button(p.questionStyle.checkLabel||t(1),checkAnswer),p.questionStyle.buttonStyle));questionEl.append(form);requestAnimationFrame(()=>{if(!options.editor)questionEl.querySelector('input,button')?.focus()})
+    else form.append(styleButton(button(p.questionStyle.checkLabel||t(1),checkAnswer),p.questionStyle.buttonStyle));questionEl.append(form);
+    positionQuestion();
+    requestAnimationFrame(()=>{if(!options.editor)questionEl.querySelector('input,button')?.focus()})
   }
   function resultWindow(good,q,action){const st=p.resultScreen;feedback.hidden=false;feedback.classList.toggle('incorrect',!good);feedback.innerHTML='';Object.assign(feedback.style,{background:st.background,color:st.color,fontFamily:st.fontFamily,fontSize:st.fontSize+'px',width:st.width+'px',minHeight:st.height+'px',borderRadius:st.radius+'px',boxShadow:glow(st)});feedback.append(mathText(make('p'),(good?(st.correctText||t(3)):(st.incorrectText||t(4)))+(q?.explanation?' — '+q.explanation:'')));let continued=false;const next=styleButton(button(st.button||p.questionStyle.nextLabel||t(2),()=>{if(continued)return;continued=true;action()}),st.buttonStyle);feedback.append(next);if(!options.editor)next.focus()}
   function timeout(){
@@ -145,7 +161,7 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
     showCover(st,st.title||t(win?9:10),stats,st.button||t(8),start,{trophy:win});
   }
   if(options.screen==='timeout'){state='playing';timeout()}else if(['correct','incorrect'].includes(options.screen)){queue=p.questions;state='playing';court();questionEl.hidden=true;resultWindow(options.screen==='correct',null,()=>{})}else if(options.screen==='win'||options.screen==='lose'){queue=p.questions;finish(options.screen==='win')}else if(options.screen==='court'){queue=p.questions;court();questionEl.hidden=true}else if(options.screen==='title'||p.titleScreen.enabled)title();else start();
-  return {destroy(){destroyed=true;clearTimers();observer.disconnect();music?.pause();activeSounds.forEach(a=>{a.pause?.();try{a.stop?.()}catch{}});audioContext?.close().catch(()=>{});root.removeEventListener('pointerdown',unlockAudio);root.removeEventListener('keydown',unlockAudio);root.innerHTML=''},start};
+  return {positionQuestion,destroy(){destroyed=true;clearTimers();observer.disconnect();questionObserver.disconnect();music?.pause();activeSounds.forEach(a=>{a.pause?.();try{a.stop?.()}catch{}});audioContext?.close().catch(()=>{});root.removeEventListener('pointerdown',unlockAudio);root.removeEventListener('keydown',unlockAudio);root.innerHTML=''},start};
 }
 function basketballArt(kind,label='') {
   if(kind==='ball')return '<svg viewBox="0 0 100 100" aria-label="'+label+'"><circle cx="50" cy="50" r="46" fill="#ed8b30" stroke="#402e21" stroke-width="4"/><path d="M4 50h92M50 4v92M16 17Q85 46 17 84M84 17Q15 46 84 84" fill="none" stroke="#593922" stroke-width="3"/></svg>';

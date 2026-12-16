@@ -90,6 +90,66 @@ export async function runTests(){
     assert.equal(byId('toast').textContent,'Проект восстановлен');
   }
   await load(B.defaults());
+  function dragQuestion(dx,dy,{scale=1,height=260,selector='.question-number',cancel=false}={}){
+    const panel=preview.querySelector('.question-panel');
+    preview.querySelector('.game-viewport').clientWidth=1200*scale;
+    panel.offsetHeight=height;
+    const pointer={button:0,pointerId:7,clientX:50,clientY:75,preventDefault(){}};
+    panel.querySelector(selector).dispatch('pointerdown',pointer);
+    panel.dispatch('pointermove',{...pointer,clientX:50+dx/2,clientY:75+dy/2});
+    panel.dispatch('pointermove',{...pointer,clientX:50+dx,clientY:75+dy});
+    panel.dispatch(cancel?'pointercancel':'pointerup',pointer);
+  }
+  function checkPosition(x,y,root=preview){
+    const panel=root.querySelector('.question-panel');
+    assert.equal(panel.style.left,x+'px');
+    assert.equal(panel.style.top,y+'px');
+    if(root===preview)for(const [axis,value] of [['x',x],['y',y]]){
+      const field=settings.querySelector('[data-path="questionStyle.'+axis+'"]');
+      if(field)assert.equal(Number(field.value),value);
+    }
+  }
+  test('Question drag uses slide scale, keeps answers and commits once',()=>{
+    tab('style');
+    const answer=preview.querySelector('.answer-form').querySelector('input');
+    answer.checked=true;
+    dragQuestion(48,-60,{scale:.5});
+    checkPosition(446,40);
+    assert.equal(preview.querySelector('.answer-form').querySelector('input'),answer);
+    assert(answer.checked);
+    byId('undo').click();checkPosition(350,160);
+    byId('redo').click();checkPosition(446,40);
+    dragQuestion(22,20,{cancel:true});checkPosition(446,40);
+  });
+  test('Question stays inside all four edges and responds to keyboard movement',()=>{
+    dragQuestion(2000,2000,{height:240,selector:'.question-title'});
+    checkPosition(680,435);
+    dragQuestion(-2000,-2000);
+    checkPosition(0,0);
+    const handle=preview.querySelector('.question-number');
+    for(const key of ['ArrowRight','ArrowDown'])handle.dispatch('keydown',{key,shiftKey:key==='ArrowRight',preventDefault(){},stopPropagation(){}});
+    checkPosition(10,1);
+    tab('questions');dragQuestion(90,20);checkPosition(100,21);
+    settings.querySelectorAll('[data-question]')[1].click();checkPosition(100,21);
+  });
+  const movedProject=await save();
+  await load(B.defaults());await load(movedProject);
+  byId('export-html').click();
+  const movedHtml=await controls.downloads.filter(d=>d.blob).at(-1).blob.text();
+  test('Dragged position survives reload, testing and standalone export without drag controls',()=>{
+    tab('style');checkPosition(100,21);
+    byId('test').click();preview.querySelector('.game-button').click();
+    checkPosition(100,21);
+    assert.equal(preview.querySelector('.movable-question'),null);
+    byId('preview').click();
+    const exportedGame=environment(),body=exportedGame.document.body;
+    exportedGame.parseHTML(body,'<main id="game"></main>');
+    vm.runInContext(movedHtml.match(/<script>([\s\S]*?)<\/script>/)[1],vm.createContext(exportedGame.env));
+    body.querySelector('.game-button').click();
+    checkPosition(100,21,body);
+    assert.equal(body.querySelector('.question-number').onpointerdown,undefined);
+  });
+  await load(B.defaults());
   test('Answer preview never replaces the selected final screen',()=>{
     tab('final');settings.querySelector('[data-screen="win"]').click();
     tab('result');settings.querySelector('[data-screen="incorrect"]').click();

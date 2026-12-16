@@ -34,13 +34,14 @@
   function renderSettings(){
     $('tabs').innerHTML=[['Проект и сцена',['project','title','scene','player','equipment']],['Задания и правила',['questions','style','result','scoring']],['Оформление и публикация',['hud','audio','final','accessibility','export']]].map(([label,keys])=>`<div class="tab-group"><div class="tab-group-label">${label}</div>${keys.map(k=>`<button type="button" data-tab="${k}" class="${tab===k?'active':''}" aria-pressed="${tab===k}">${sections[k]}</button>`).join('')}</div>`).join('');
     let h=`<h2>${sections[tab]}</h2>`;
+    if(['questions','style'].includes(tab))h+=help('Перетащите окно в предпросмотре за номер или текст задания. Положение общее для всех заданий. Для точной настройки используйте стрелки.');
     if(tab==='project')h+=select('Язык игры','language',B.languages)+help('Переводятся системные кнопки и подсказки. Ваши задания остаются на исходном языке.')+field('Название проекта','meta.name')+'<button type="button" data-action="audio">Настроить громкость</button>'+check('Звуковые эффекты','audio.effects')+check('Фоновая музыка','audio.music')+check('Автосохранение на устройстве','meta.autosave')+select('Качество изображений','meta.quality',{balanced:'Оптимальное · 1600 px',high:'Высокое · 2400 px',small:'Компактное · 1000 px'})+help('Работает без сервера и подключения к сети. Для переноса проекта на другой компьютер сохраните JSON.');
     if(tab==='title')h+=check('Показывать перед игрой','titleScreen.enabled')+area('Название','titleScreen.title')+area('Подзаголовок','titleScreen.subtitle')+area('Правила','titleScreen.rules')+'<h3>Кнопка начала игры</h3>'+field('Надпись на кнопке','titleScreen.button')+buttonControls('titleScreen.buttonStyle')+'<h3>Оформление титульного листа</h3>'+field('Цвет фона','titleScreen.color','color')+field('Цвет текста','titleScreen.textColor','color')+fontControl('titleScreen.fontFamily')+field('Непрозрачность фона','titleScreen.backgroundOpacity','range','min="0" max="1" step=".05"')+field('Размер заголовка','titleScreen.titleSize','number','min="24" max="86"')+field('Размер подзаголовка','titleScreen.subtitleSize','number','min="16" max="40"')+media('Фон / GIF','titleScreen.background');
     if(tab==='scene'){h+=field('Цвет зала','scene.color','color')+field('Цвет площадки','scene.floor','color')+field('Прозрачность покрытия площадки','scene.floorOpacity','range','min="0" max="1" step="0.05"')+check('Разметка площадки','scene.lines')+field('Затемнение','scene.dimming','range','min="0" max="0.85" step="0.05"')+media('Фон площадки / GIF','scene.background')+'<h3>Объекты сцены</h3><div class="object-list">'+project.scene.objects.map(o=>`<button data-object="${e(o.id)}" class="${selected===o.id?'selected':''}">${e(o.name)} ${o.locked?'🔒':''} ${o.hidden?'(скрыт)':''}</button>`).join('')+'</div><div class="panel-actions"><button data-action="add-decor">+ Декорация</button></div>'+help('Выберите объект и двигайте его на сцене. Зелёные маркеры меняют размер. Shift сохраняет пропорции.');const i=project.scene.objects.findIndex(o=>o.id===selected);if(i>=0)h+=media('Изображение выбранного объекта',`scene.objects.${i}.asset`)}
     if(tab==='player'){const i=project.scene.objects.findIndex(o=>o.id==='player');h+=field('Имя героя (только в проекте)','player.name')+check('Отразить героя',`scene.objects.${i}.flip`)+media('Герой: обычное состояние','player.idle')+media('Правильный ответ: GIF / изображение','player.success')+media('Неверный ответ: GIF / изображение','player.miss')+help('Без загрузки используется встроенный игрок. Размер и положение меняются на сцене и в инспекторе.');}
     if(tab==='equipment'){for(const id of ['hoop','ball']){const i=project.scene.objects.findIndex(o=>o.id===id);h+=`<h3>${id==='hoop'?'Кольцо':'Мяч'}</h3><button data-object="${id}">Выбрать на сцене</button>`+media('Своё изображение',`scene.objects.${i}.asset`)}h+=field('Точка попадания X (доля ширины кольца)','hoop.targetX','number','min="0" max="1" step="0.01"')+field('Точка попадания Y (доля высоты)','hoop.targetY','number','min="0" max="1" step="0.01"')+field('Скорость броска','ball.speed','range','min="0.5" max="2.5" step="0.1"')+field('Высота дуги, px','ball.arc','range','min="50" max="350" step="10"')}
     if(tab==='questions')h+=questionsPanel();
-    if(tab==='style')h+=field('Ширина окна','questionStyle.width','number','min="300" max="900"')+field('Положение X','questionStyle.x','number','min="0" max="900"')+field('Положение Y','questionStyle.y','number','min="85" max="400"')+field('Цвет окна','questionStyle.background','color')+field('Цвет текста','questionStyle.color','color')+field('Цвет акцента','questionStyle.accent','color')+field('Цвет рамки окна','questionStyle.borderColor','color')+field('Цвет свечения окна','questionStyle.glowColor','color')+field('Размер свечения окна','questionStyle.glowSize','range','min="0" max="100"')+field('Сила свечения окна','questionStyle.glowStrength','range','min="0" max="1" step="0.05"')+field('Размер текста','questionStyle.fontSize','number','min="16" max="44"')+fontControl('questionStyle.fontFamily')+field('Скругление','questionStyle.radius','range','min="0" max="45"')+field('Толщина рамки','questionStyle.border','number','min="0" max="8"')+check('Свечение и тень окна','questionStyle.shadow')+'<h3>Кнопки задания</h3>'+field('Надпись «Проверить» (пусто = перевод)','questionStyle.checkLabel')+field('Надпись «Продолжить» (пусто = перевод)','questionStyle.nextLabel')+buttonControls('questionStyle.buttonStyle');
+    if(tab==='style')h+=field('Ширина окна','questionStyle.width','number','min="300" max="900"')+field('Положение X','questionStyle.x','number','min="0" max="900"')+field('Положение Y','questionStyle.y','number','min="0" max="675"')+field('Цвет окна','questionStyle.background','color')+field('Цвет текста','questionStyle.color','color')+field('Цвет акцента','questionStyle.accent','color')+field('Цвет рамки окна','questionStyle.borderColor','color')+field('Цвет свечения окна','questionStyle.glowColor','color')+field('Размер свечения окна','questionStyle.glowSize','range','min="0" max="100"')+field('Сила свечения окна','questionStyle.glowStrength','range','min="0" max="1" step="0.05"')+field('Размер текста','questionStyle.fontSize','number','min="16" max="44"')+fontControl('questionStyle.fontFamily')+field('Скругление','questionStyle.radius','range','min="0" max="45"')+field('Толщина рамки','questionStyle.border','number','min="0" max="8"')+check('Свечение и тень окна','questionStyle.shadow')+'<h3>Кнопки задания</h3>'+field('Надпись «Проверить» (пусто = перевод)','questionStyle.checkLabel')+field('Надпись «Продолжить» (пусто = перевод)','questionStyle.nextLabel')+buttonControls('questionStyle.buttonStyle');
     if(tab==='scoring')h+=field('Жизни','scoring.lives','number','min="1" max="10"')+field('Символ жизни','scoring.lifeIcon')+media('Своя иконка жизни','scoring.lifeAsset')+check('Случайный порядок заданий','scoring.random')+check('Включить таймер','scoring.timer')+select('Режим таймера','scoring.timerMode',{question:'На каждое задание',total:'На всю игру'})+field('Время, секунды','scoring.seconds','number','min="1" max="3600"')+select('Когда время закончилось','scoring.timeout',{life:'Снять жизнь и перейти дальше',end:'Завершить игру',extend:'Добавить 30 секунд'})+field('Бонус за серию (0 = выключить)','scoring.bonusEvery','number','min="0" max="100"')+field('Бонусные баллы','scoring.bonusPoints','number','min="0" max="10000"')+help('Баллы за ответ задаются отдельно в каждом задании. Во время анимации результата таймер остановлен.');
     if(tab==='hud'&&!project.scoring.timer)h+=help('Таймер показан для настройки. В игре он выключен.');
     if(tab==='hud')for(const [key,label] of [['lives','Жизни'],['timer','Таймер'],['score','Баллы']])h+='<h3>'+label+'</h3>'+panelControls('hudStyle.'+key);
@@ -106,7 +107,71 @@
     game=mountBasketball($('preview-root'),p,B,{editor:true,screen:mode==='question'?undefined:mode});
     $('screen-label').textContent={title:'Титульный лист',court:'Игровая площадка',question:'Окно задания',win:'Экран победы',lose:'Повторная попытка',timeout:'Время закончилось',correct:'Верно',incorrect:'Неверно'}[mode];
     const scene=$('preview-root').querySelector('.game-scene');if(mode!=='court'&&mode!=='question')return;scene.classList.add('edit-scene');
+    if(mode==='question'&&scene.querySelector('.question-number'))enableQuestionDrag(scene);
     $('preview-root').querySelectorAll('[data-object]').forEach(el=>{const o=project.scene.objects.find(o=>o.id===el.dataset.object);el.dataset.locked=o.locked;el.tabIndex=0;el.setAttribute('role','button');el.setAttribute('aria-label',o.name);if(o.id===selected){el.classList.add('selected');if(!o.locked)for(const corner of ['nw','ne','sw','se']){const handle=document.createElement('button');handle.className='resize-handle';handle.dataset.corner=corner;handle.setAttribute('aria-label','Изменить размер '+corner);el.append(handle)}}el.onpointerdown=ev=>beginDrag(ev,o,el)});
+  }
+  function enableQuestionDrag(scene){
+    const panel=scene.querySelector('.question-panel'),handle=panel.querySelector('.question-number');
+    const style=project.questionStyle,preview=game;
+    const xField=$('settings').querySelector('[data-path="questionStyle.x"]');
+    const yField=$('settings').querySelector('[data-path="questionStyle.y"]');
+    const hint='Перетащите окно задания или перемещайте его стрелками. Shift + стрелка — 10 пикселей.';
+    handle.tabIndex=0;
+    handle.title=hint;
+    handle.setAttribute('aria-label',hint);
+    panel.classList.add('movable-question');
+    let drag=null;
+    function show(x,y){
+      const position=preview.positionQuestion(x,y);
+      if(xField)xField.value=position.x;
+      if(yField)yField.value=position.y;
+      return position;
+    }
+    function savePosition(position){
+      if(position.x===style.x&&position.y===style.y)return;
+      commit();
+      Object.assign(style,position);
+      show(style.x,style.y);
+      scheduleSave();
+      size();
+    }
+    function start(event){
+      if(event.button!==0||drag||event.isPrimary===false)return;
+      event.preventDefault();
+      handle.focus({preventScroll:true});
+      panel.setPointerCapture(event.pointerId);
+      drag={id:event.pointerId,startX:event.clientX,startY:event.clientY,
+        scale:scene.parentNode.clientWidth/1200,origin:preview.positionQuestion(),position:null};
+      panel.classList.add('dragging-question');
+    }
+    handle.onpointerdown=start;
+    panel.querySelector('.question-title').onpointerdown=start;
+    panel.onpointerdown=event=>{if(event.target===panel)start(event)};
+    panel.onpointermove=event=>{
+      if(!drag||event.pointerId!==drag.id)return;
+      const dx=event.clientX-drag.startX,dy=event.clientY-drag.startY;
+      if(!drag.position&&Math.abs(dx)+Math.abs(dy)<2)return;
+      drag.position=show(drag.origin.x+dx/drag.scale,drag.origin.y+dy/drag.scale);
+    };
+    function finish(event){
+      if(!drag||event.pointerId!==drag.id)return;
+      const {position,origin}=drag;
+      drag=null;
+      panel.classList.remove('dragging-question');
+      if(game!==preview||!position)return;
+      if(event.type==='pointerup'&&(position.x!==origin.x||position.y!==origin.y))savePosition(position);
+      else show(style.x,style.y);
+    }
+    panel.onpointerup=panel.onpointercancel=panel.onlostpointercapture=finish;
+    handle.onkeydown=event=>{
+      const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
+      if(!delta)return;
+      event.stopPropagation();
+      event.preventDefault();
+      if(drag)return;
+      const {x,y}=preview.positionQuestion(),step=event.shiftKey?10:1;
+      savePosition(show(x+delta[0]*step,y+delta[1]*step));
+    };
   }
   function beginDrag(ev,o,el){if(ev.button!==0)return;ev.preventDefault();const isResize=ev.target.dataset.corner;selected=o.id;renderInspector();$('preview-root').querySelectorAll('.selected').forEach(n=>n.classList.remove('selected'));el.classList.add('selected');if(o.locked)return;
     const before=B.clone(o),startX=ev.clientX,startY=ev.clientY,scale=$('preview-root').clientWidth/1200;let moved=false;el.setPointerCapture(ev.pointerId);
