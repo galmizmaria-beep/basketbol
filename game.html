@@ -3,11 +3,11 @@
 /* Sports arcade theme; editable colors remain inherited from project state. */
 .game-viewport{border-radius:20px;background:#0b1e36}.game-cover{background:linear-gradient(180deg,#07182bd9 0%,#07182b8a 65%,#07182be6 100%);padding:50px 160px}.game-cover h1{font-weight:900;letter-spacing:-2px;text-shadow:0 5px 24px #0006}.cover-subtitle{opacity:.94;line-height:1.4}.cover-rules{opacity:.9}.cover-trophy{filter:drop-shadow(0 0 28px #f6b63f50)}.game-button{box-shadow:0 5px 0 #0003;transition:filter .15s,transform .15s;touch-action:manipulation}.game-button:active{transform:translateY(2px)}.game-button:hover{filter:brightness(1.08)}.game-hud{font-size:20px;letter-spacing:.3px}.hud-pill{background:#0b1e36dc;border:1px solid #79ded24d;box-shadow:0 6px 20px #0002;backdrop-filter:blur(6px)}.question-panel{border-color:#45dbd3;padding:25px;line-height:1.4}.question-number{color:var(--accent);letter-spacing:1.5px}.answer-option{background:#ffffff09;border-color:#ffffff30;padding:12px 15px;transition:border-color .15s,background .15s}.answer-option:hover{background:#ffffff15}.answer-option:has(input:checked){background:#4edec523;border-color:#52d8cc}.answer-option input{accent-color:var(--accent)}.answer-form>.game-button{align-self:center;max-width:100%;margin-top:8px}.text-answer{color:var(--question-color);background:#ffffff0a;border-color:#ffffff50}.text-answer::placeholder{color:inherit;opacity:.65}.order-row{background:#ffffff09;border-color:#ffffff30}.game-feedback{background:#0b1e36ed;border:1px solid #61d8c7a0;color:#fff;box-shadow:0 12px 30px #0003;font-weight:600}.game-feedback .game-button{max-width:95%}.game-feedback.incorrect{background:#552d32f2;border-color:#f69d80}.question-image{border-radius:12px}.game-scene math{font-family:'Cambria Math','STIX Two Math',serif;font-size:1.12em;color:inherit;direction:ltr;line-height:1.3}.game-scene math[display=block]{margin:.5em 0;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.25em 0}.game-scene .math-error{font-family:monospace;font-size:.8em;border-bottom:1px dashed #e5ad65;overflow-wrap:anywhere}.high-contrast .question-panel{background:#fff!important;color:#111!important}.high-contrast .answer-option{color:#111;background:#fff}.high-contrast .text-answer{color:#111;background:#fff}
 
-.screen-background{position:absolute;inset:0;background-size:cover;background-position:center;pointer-events:none}.game-cover{background:transparent;z-index:30}.game-hud{display:block!important}.hud-pill{position:absolute;top:0;display:flex;align-items:center;justify-content:center;box-sizing:border-box}.hud-lives{left:0}.hud-score{right:0}.hud-timer{transform:translateX(-50%)}.game-feedback{left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;max-height:560px;overflow:auto;z-index:25;padding:24px;text-align:center}.game-feedback[hidden]{display:none}.game-feedback p{margin:0 0 20px}
+.screen-background{position:absolute;inset:0;background-size:cover;background-position:center;pointer-events:none}.game-cover{background:transparent;z-index:30}.game-hud{display:block!important}.hud-pill{position:absolute;top:0;display:flex;align-items:center;justify-content:center;box-sizing:border-box}.hud-lives{left:0}.hud-score{right:0}.hud-timer{transform:translateX(-50%)}.game-feedback{left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;max-height:620px;overflow:auto;z-index:25;padding:16px 24px;text-align:center}.question-panel[hidden]+.game-feedback{z-index:70}.game-feedback[hidden]{display:none}.game-feedback p{margin:0 0 20px}
 
 .custom-cover{inset:0;left:0;top:0;transform:none;box-sizing:border-box;padding:30px}.custom-cover h1{margin:12px 0}
 
-.game-feedback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px}.game-feedback p{width:100%;margin:0;text-align:center}.game-feedback .game-button{flex-shrink:0;align-self:center;margin:0;max-width:100%}
+.game-feedback{display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:16px}.game-feedback p{width:100%;min-height:1.25em;line-height:1.25;overflow:auto;overflow-wrap:anywhere;margin:0;text-align:center}.game-feedback .game-button{flex-shrink:0;align-self:center;margin:0;max-width:100%;overflow-wrap:anywhere}
 </style></head><body><main id="game" aria-label="Баскетбол знаний"></main><script>/* Offline subset of LaTeX from Shpargalka.pdf, rendered as native MathML. */
 const BasketballMath = (() => {
   const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -210,7 +210,23 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
     positionQuestion();
     requestAnimationFrame(()=>{if(!options.editor)questionEl.querySelector('input,button')?.focus()})
   }
-  function resultWindow(good,q,action){const st=p.resultScreen;feedback.hidden=false;feedback.classList.toggle('incorrect',!good);feedback.innerHTML='';Object.assign(feedback.style,{background:st.background,color:st.color,fontFamily:st.fontFamily,fontSize:st.fontSize+'px',width:st.width+'px',minHeight:st.height+'px',borderRadius:st.radius+'px',boxShadow:glow(st)});feedback.append(mathText(make('p'),(good?(st.correctText||t(3)):(st.incorrectText||t(4)))+(q?.explanation?' — '+q.explanation:'')));let continued=false;const next=styleButton(button(st.button||p.questionStyle.nextLabel||t(2),()=>{if(continued)return;continued=true;action()}),st.buttonStyle);feedback.append(next);if(!options.editor)next.focus()}
+  function resizeResult(st){
+    Object.assign(feedback.style,{width:st.width+'px',height:st.height+'px',fontSize:st.fontSize+'px'});
+  }
+  function resultWindow(good,q,action){
+    const st=p.resultScreen;
+    feedback.hidden=false;
+    feedback.classList.toggle('incorrect',!good);
+    feedback.innerHTML='';
+    resizeResult(st);
+    Object.assign(feedback.style,{background:st.background,color:st.color,fontFamily:st.fontFamily,borderRadius:st.radius+'px',boxShadow:glow(st)});
+    const message=good?(st.correctText||t(3)):(st.incorrectText||t(4));
+    feedback.append(mathText(make('p'),message+(q?.explanation?' — '+q.explanation:'')));
+    let continued=false;
+    const next=styleButton(button(st.button||p.questionStyle.nextLabel||t(2),()=>{if(continued)return;continued=true;action()}),st.buttonStyle);
+    feedback.append(next);
+    if(!options.editor)next.focus();
+  }
   function timeout(){
     if(locked||state!=='playing')return;
     locked=true;playSound('wrong');
@@ -247,8 +263,8 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
     const stats=`${t(11)}: ${score} · ${t(18)}: ${answeredCount}/${queue.length} · ✓ ${correctCount} · ✕ ${wrongCount} · ${p.scoring.lifeIcon||'♥'} ${lives}/${p.scoring.lives}`;
     showCover(st,st.title||t(win?9:10),stats,st.button||t(8),start,{trophy:win});
   }
-  if(options.screen==='timeout'){state='playing';timeout()}else if(['correct','incorrect'].includes(options.screen)){queue=p.questions;state='playing';court();questionEl.hidden=true;resultWindow(options.screen==='correct',null,()=>{})}else if(options.screen==='win'||options.screen==='lose'){queue=p.questions;finish(options.screen==='win')}else if(options.screen==='court'){queue=p.questions;court();questionEl.hidden=true}else if(options.screen==='title'||p.titleScreen.enabled)title();else start();
-  return {positionQuestion,destroy(){destroyed=true;clearTimers();observer.disconnect();questionObserver.disconnect();music?.pause();activeSounds.forEach(a=>{a.pause?.();try{a.stop?.()}catch{}});audioContext?.close().catch(()=>{});root.removeEventListener('pointerdown',unlockAudio);root.removeEventListener('keydown',unlockAudio);root.innerHTML=''},start};
+  if(options.screen==='timeout'){state='playing';timeout()}else if(['correct','incorrect'].includes(options.screen)){queue=p.questions;state='playing';court();questionEl.hidden=true;resultWindow(options.screen==='correct',queue.find(q=>q.id===options.questionId)||queue[0],()=>{})}else if(options.screen==='win'||options.screen==='lose'){queue=p.questions;finish(options.screen==='win')}else if(options.screen==='court'){queue=p.questions;court();questionEl.hidden=true}else if(options.screen==='title'||p.titleScreen.enabled)title();else start();
+  return {positionQuestion,resizeResult,destroy(){destroyed=true;clearTimers();observer.disconnect();questionObserver.disconnect();music?.pause();activeSounds.forEach(a=>{a.pause?.();try{a.stop?.()}catch{}});audioContext?.close().catch(()=>{});root.removeEventListener('pointerdown',unlockAudio);root.removeEventListener('keydown',unlockAudio);root.innerHTML=''},start};
 }
 function basketballArt(kind,label='') {
   if(kind==='ball')return '<svg viewBox="0 0 100 100" aria-label="'+label+'"><circle cx="50" cy="50" r="46" fill="#ed8b30" stroke="#402e21" stroke-width="4"/><path d="M4 50h92M50 4v92M16 17Q85 46 17 84M84 17Q15 46 84 84" fill="none" stroke="#593922" stroke-width="3"/></svg>';

@@ -29,7 +29,25 @@
   function media(label,path,audio=false){const id=get(path),a=project.assets[id];return `<div class="media-field"><strong>${e(label)}</strong>${a?`<div class="media-row">${!audio?`<img src="${e(a.data)}" alt="" class="media-thumb">`:''}<span class="media-name">${e(a.name)} · ${formatBytes(a.size)}<br>До: ${formatBytes(a.originalSize)}</span><button type="button" data-clear-media="${e(path)}" aria-label="Удалить ${e(label)}">×</button></div>`:''}<input type="file" data-media="${e(path)}" accept="${audio?'audio/mpeg,audio/wav,audio/ogg,.mp3,.wav,.ogg':'image/png,image/jpeg,image/webp,image/gif'}"></div>`}
   const fonts=Object.fromEntries(['Arial','Arial Black','Arial Rounded MT Bold','Helvetica','Helvetica Neue','Verdana','Tahoma','Trebuchet MS','Segoe UI','Calibri','Candara','Corbel','Carlito','Optima','Gill Sans','Lucida Grande','Lucida Sans Unicode','Geneva','Georgia','Times New Roman','Times','Cambria','Constantia','Palatino','Palatino Linotype','Book Antiqua','Baskerville','Garamond','Didot','Bodoni MT','Impact','Copperplate','Comic Sans MS','Chalkboard','Courier New','Courier','Consolas','Menlo','Monaco','Lucida Console'].map(f=>[f,f]));
   const fontControl=path=>select('Шрифт',path,fonts)+help('40 шрифтов. Если выбранный шрифт отсутствует на устройстве, браузер использует запасной.');
-  function panelControls(path){return field('Цвет окна',path+'.background','color')+field('Цвет букв',path+'.color','color')+fontControl(path+'.fontFamily')+field('Размер букв',path+'.fontSize','number','min="14" max="72"')+field('Ширина',path+'.width','number','min="100" max="1000"')+field('Высота',path+'.height','number','min="40" max="500"')+field('Скругление',path+'.radius','range','min="0" max="70"')+field('Цвет свечения',path+'.glowColor','color')+field('Размер свечения',path+'.glowSize','range','min="0" max="100"')+field('Сила свечения',path+'.glowStrength','range','min="0" max="1" step=".05"')}
+  function resultSize(label,key,min,max){
+    const path='resultScreen.'+key,value=get(path);
+    const limits=`min="${Math.min(min,value)}" max="${max}" step="1"`;
+    return `<div class="field result-size">
+      <label for="result-${key}">${label}, px</label>
+      <input type="number" aria-label="${label} в пикселях" data-precise="${path}" value="${e(value)}" ${limits}>
+      <input type="range" id="result-${key}" data-path="${path}" value="${e(value)}" ${limits}>
+    </div>`;
+  }
+  function panelControls(path){
+    const appearance=field('Цвет окна',path+'.background','color')+field('Цвет букв',path+'.color','color')+fontControl(path+'.fontFamily');
+    const sizes=path==='resultScreen'
+      ? '<h3>Окно с пояснением</h3>'+resultSize('Ширина окна','width',240,1160)
+        +resultSize('Высота окна','height',160,620)+resultSize('Размер текста пояснения','fontSize',14,72)
+        +help('Для предпросмотра выберите задание с пояснением в разделе «Задания». Размеры применяются ко всем ответам.')
+      : field('Размер букв',path+'.fontSize','number','min="14" max="72"')+field('Ширина',path+'.width','number','min="100" max="1000"')+field('Высота',path+'.height','number','min="40" max="500"');
+    const effects=field('Скругление',path+'.radius','range','min="0" max="70"')+field('Цвет свечения',path+'.glowColor','color')+field('Размер свечения',path+'.glowSize','range','min="0" max="100"')+field('Сила свечения',path+'.glowStrength','range','min="0" max="1" step=".05"');
+    return (path==='resultScreen'?sizes+appearance:appearance+sizes)+effects;
+  }
   function buttonControls(path){return fontControl(path+'.fontFamily')+field('Цвет кнопки',path+'.color','color')+field('Цвет букв кнопки',path+'.textColor','color')+field('Размер букв кнопки',path+'.fontSize','number','min="14" max="48"')+field('Ширина кнопки',path+'.width','number','min="120" max="700"')+field('Высота кнопки',path+'.height','number','min="42" max="130"')+field('Скругление кнопки',path+'.radius','range','min="0" max="60"')+field('Цвет свечения кнопки',path+'.glowColor','color')+field('Размер свечения кнопки',path+'.glowSize','range','min="0" max="90"')+field('Сила свечения кнопки',path+'.glowStrength','range','min="0" max="1" step="0.05"')}
   function renderSettings(){
     $('tabs').innerHTML=[['Проект и сцена',['project','title','scene','player','equipment']],['Задания и правила',['questions','style','result','scoring']],['Оформление и публикация',['hud','audio','final','accessibility','export']]].map(([label,keys])=>`<div class="tab-group"><div class="tab-group-label">${label}</div>${keys.map(k=>`<button type="button" data-tab="${k}" class="${tab===k?'active':''}" aria-pressed="${tab===k}">${sections[k]}</button>`).join('')}</div>`).join('');
@@ -45,7 +63,7 @@
     if(tab==='scoring')h+=field('Жизни','scoring.lives','number','min="1" max="10"')+field('Символ жизни','scoring.lifeIcon')+media('Своя иконка жизни','scoring.lifeAsset')+check('Случайный порядок заданий','scoring.random')+check('Включить таймер','scoring.timer')+select('Режим таймера','scoring.timerMode',{question:'На каждое задание',total:'На всю игру'})+field('Время, секунды','scoring.seconds','number','min="1" max="3600"')+select('Когда время закончилось','scoring.timeout',{life:'Снять жизнь и перейти дальше',end:'Завершить игру',extend:'Добавить 30 секунд'})+field('Бонус за серию (0 = выключить)','scoring.bonusEvery','number','min="0" max="100"')+field('Бонусные баллы','scoring.bonusPoints','number','min="0" max="10000"')+help('Баллы за ответ задаются отдельно в каждом задании. Во время анимации результата таймер остановлен.');
     if(tab==='hud'&&!project.scoring.timer)h+=help('Таймер показан для настройки. В игре он выключен.');
     if(tab==='hud')for(const [key,label] of [['lives','Жизни'],['timer','Таймер'],['score','Баллы']])h+='<h3>'+label+'</h3>'+panelControls('hudStyle.'+key);
-    if(tab==='result')h+='<button data-screen="correct">Показать «Верно»</button><button data-screen="incorrect">Показать «Неверно»</button>'+field('Верно (пусто = перевод)','resultScreen.correctText')+field('Неверно (пусто = перевод)','resultScreen.incorrectText')+panelControls('resultScreen')+field('Надпись кнопки (пусто = перевод)','resultScreen.button')+buttonControls('resultScreen.buttonStyle');
+    if(tab==='result')h+='<button data-screen="correct">Показать «Верно»</button><button data-screen="incorrect">Показать «Неверно»</button>'+panelControls('resultScreen')+field('Верно (пусто = перевод)','resultScreen.correctText')+field('Неверно (пусто = перевод)','resultScreen.incorrectText')+'<h3>Кнопка продолжения</h3>'+field('Надпись кнопки (пусто = перевод)','resultScreen.button')+buttonControls('resultScreen.buttonStyle');
     if(tab==='audio'){h+=field('Общая громкость, %','audio.volume','range','min="0" max="100"')+check('Эффекты','audio.effects')+check('Музыка','audio.music')+help('Встроены разные эффекты: верный ответ, ошибка, бросок, удар и попадание в сетку. Звук включается первым нажатием. Свой файл заменяет встроенный эффект.');for(const [event,label] of Object.entries(soundEvents))h+=media(label,'audio.assets.'+event,true)}
     if(tab==='final')for(const [key,label] of [['winScreen','Победа'],['loseScreen','Повторная попытка'],['timeoutScreen','Время закончилось']])h+=`<h3>${label}</h3><button data-screen="${key==='winScreen'?'win':key==='loseScreen'?'lose':'timeout'}">Показать экран</button>`+field('Заголовок (пусто = перевод)',key+'.title')+area('Подзаголовок',key+'.subtitle')+field('Цвет фона',key+'.color','color')+field('Цвет текста экрана',key+'.textColor','color')+field('Цвет свечения окна',key+'.glowColor','color')+field('Размер свечения окна',key+'.glowSize','range','min="0" max="100"')+field('Сила свечения окна',key+'.glowStrength','range','min="0" max="1" step=".05"')+fontControl(key+'.fontFamily')+field('Размер заголовка',key+'.titleSize','number','min="20" max="90"')+field('Размер подзаголовка',key+'.subtitleSize','number','min="14" max="48"')+field('Непрозрачность фона',key+'.backgroundOpacity','range','min="0" max="1" step=".05"')+media('Фон / GIF',key+'.background')+'<h3>Кнопка экрана «'+label+'»</h3>'+field('Надпись на кнопке',key+'.button')+buttonControls(key+'.buttonStyle');
     if(tab==='accessibility')h+=check('Уменьшить анимацию','accessibility.reducedMotion')+check('Высокий контраст','accessibility.contrast')+field('Масштаб текста задания','accessibility.textScale','range','min="1" max="1.5" step="0.05"')+help('Системный prefers-reduced-motion учитывается автоматически. Все задания доступны с клавиатуры; в сортировке используйте кнопки ↑ и ↓. Время и действие при его истечении задаются в разделе «Жизни, таймер, бонусы».')+help('В редакторе: стрелки — сдвиг на 1 px, Shift + стрелки — на 10 px. Ctrl/⌘ Z — отмена. Ctrl/⌘ Shift Z — повтор.');
@@ -58,8 +76,11 @@
     if(q.type==='oral')h+=select('Режим ответа',path+'.oralMode',{self:'Самопроверка: Верно / Неверно',continue:'Ответ дан — продолжить'});return h;
   }
   function bindSettings(){
-    $('settings').querySelectorAll('[data-path]').forEach(el=>{
-      const path=el.dataset.path;
+    $('settings').querySelectorAll('[data-path],[data-precise]').forEach(el=>{
+      const path=el.dataset.path||el.dataset.precise;
+      const pair=el.dataset.precise?el.parentNode.querySelector('[data-path]'):
+        el.type==='range'?el.parentNode.querySelector('[data-precise]'):null;
+      let resizing=false;
       if(tab==='final')el.addEventListener('focus',()=>{
         if(!testing&&selectCover(path))renderPreview();
       });
@@ -75,7 +96,17 @@
           if(event.type==='input'&&(value<min||value>max))return;
           value=Math.max(min,Math.min(max,value));
           if(event.type==='change')el.value=value;
+          if(pair)pair.value=value;
           if(value===get(path))return;
+        }
+        if(pair){
+          if(testing){testing=false;renderPreview();renderInspector()}
+          if(!resizing)commit();
+          resizing=true;
+          set(path,value);
+          game.resizeResult(project.resultScreen);
+          scheduleSave();
+          return;
         }
         if(testing){testing=false;game?.destroy()}
         commit();
@@ -85,6 +116,7 @@
       const live=el.tagName==='TEXTAREA'||['text','color','range','number'].includes(el.type);
       el.addEventListener(live?'input':'change',update);
       if(el.type==='number')el.addEventListener('change',update);
+      if(pair)el.addEventListener('change',()=>{resizing=false;size()});
     });
     $('settings').querySelectorAll('[data-answers]').forEach(el=>el.onchange=()=>{commit();project.questions[el.dataset.answers].answers=el.value.split('\n').map(s=>s.trim()).filter(Boolean);changed()});
     $('settings').querySelectorAll('[data-media]').forEach(el=>el.onchange=()=>{if(el.files[0])upload(el.files[0],el.dataset.media)});
@@ -104,7 +136,7 @@
     const p=B.clone(project);
     if(tab==='hud')p.scoring.timer=true;
     if(['questions','style','accessibility'].includes(tab)){const q=p.questions.find(q=>q.id===selectedQ)||p.questions[0];p.questions=q?[q]:[];p.titleScreen.enabled=false;mode='question'}
-    game=mountBasketball($('preview-root'),p,B,{editor:true,screen:mode==='question'?undefined:mode});
+    game=mountBasketball($('preview-root'),p,B,{editor:true,screen:mode==='question'?undefined:mode,questionId:selectedQ});
     $('screen-label').textContent={title:'Титульный лист',court:'Игровая площадка',question:'Окно задания',win:'Экран победы',lose:'Повторная попытка',timeout:'Время закончилось',correct:'Верно',incorrect:'Неверно'}[mode];
     const scene=$('preview-root').querySelector('.game-scene');if(mode!=='court'&&mode!=='question')return;scene.classList.add('edit-scene');
     if(mode==='question'&&scene.querySelector('.question-number'))enableQuestionDrag(scene);

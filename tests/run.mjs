@@ -150,6 +150,66 @@ export async function runTests(){
     assert.equal(body.querySelector('.question-number').onpointerdown,undefined);
   });
   await load(B.defaults());
+  const withExplanation=B.defaults();
+  withExplanation.questions[1].explanation='Несёт, несут. Ударные окончания указывают на I спряжение.';
+  withExplanation.resultScreen.buttonStyle.fontSize=19;
+  await load(withExplanation);
+  const resultSlider=key=>settings.querySelector('[data-path="resultScreen.'+key+'"]');
+  const resultNumber=key=>settings.querySelector('[data-precise="resultScreen.'+key+'"]');
+  function checkResult(root){
+    const result=root.querySelector('.game-feedback');
+    assert.match(result.textContent,/Несёт, несут/);
+    assert.equal(result.style.width,'792px');
+    assert.equal(result.style.height,'355px');
+    assert.equal(result.style.fontSize,'34px');
+    assert.equal(result.querySelector('button').style.fontSize,'19px');
+  }
+  test('Explanation sliders preview the selected question and undo a drag in one step',()=>{
+    tab('questions');settings.querySelectorAll('[data-question]')[1].click();tab('result');
+    const slider=resultSlider('width');
+    for(const key of ['width','height','fontSize'])assert.equal(resultSlider(key).type,'range');
+    for(const value of [600,680,792]){slider.value=String(value);slider.dispatch('input')}
+    slider.dispatch('change');
+    assert.equal(Number(resultNumber('width').value),792);
+    byId('undo').click();assert.equal(Number(resultSlider('width').value),560);
+    byId('redo').click();assert.equal(Number(resultSlider('width').value),792);
+    change('resultScreen.height',355);change('resultScreen.fontSize',34);
+    for(const screen of ['correct','incorrect']){
+      settings.querySelector('[data-screen="'+screen+'"]').click();
+      checkResult(preview);
+    }
+  });
+  let preciseCount=0;
+  test('Typing precise sizes updates the matching slider only',()=>{
+    for(const [key,value] of [['width',792],['height',355],['fontSize',34]]){
+      const input=resultNumber(key);
+      assert.equal(Number(input.value),value);
+      for(const size of [value+1,value]){
+        input.value=String(size);input.dispatch('input');input.dispatch('change');
+        assert.equal(Number(resultSlider(key).value),size);
+      }
+      checkResult(preview);preciseCount++;
+    }
+  });
+  const resultProject=await save();
+  await load(B.defaults());await load(resultProject);
+  tab('questions');settings.querySelectorAll('[data-question]')[1].click();tab('result');
+  test('Custom result dimensions and font survive JSON reload',()=>checkResult(preview));
+  resultProject.questions=[resultProject.questions[1]];
+  resultProject.titleScreen.enabled=false;
+  await load(resultProject);
+  byId('export-html').click();
+  const resultHtml=await controls.downloads.filter(d=>d.blob).at(-1).blob.text();
+  test('Standalone game shows the same explanation text, window and button sizes',()=>{
+    const exportedGame=environment(),body=exportedGame.document.body;
+    exportedGame.parseHTML(body,'<main id="game"></main>');
+    vm.runInContext(resultHtml.match(/<script>([\s\S]*?)<\/script>/)[1],vm.createContext(exportedGame.env));
+    body.querySelector('input').checked=true;
+    body.querySelector('.answer-form').querySelector('button').click();
+    exportedGame.advanceFrames();
+    checkResult(body);
+  });
+  await load(B.defaults());
   test('Answer preview never replaces the selected final screen',()=>{
     tab('final');settings.querySelector('[data-screen="win"]').click();
     tab('result');settings.querySelector('[data-screen="incorrect"]').click();
@@ -217,7 +277,7 @@ export async function runTests(){
     assert(settings.querySelector('[data-path="audio.volume"]'));
   });
   const expected=await save(),paths=new Set();
-  let ranges=0,numbers=0;
+  let ranges=0,numbers=preciseCount;
   for(const entry of byId('tabs').querySelectorAll('[data-tab]')){
     tab(entry.dataset.tab);
     for(const field of settings.querySelectorAll('[data-path]')){
@@ -249,7 +309,7 @@ export async function runTests(){
     }
   }
   test('Every range and number control writes only its own project field',()=>{
-    assert.equal(ranges,49);assert.equal(numbers,50);
+    assert.equal(ranges,52);assert.equal(numbers,50);
   });
   tab('scene');
   for(const field of byId('inspector').querySelectorAll('[data-path]')){

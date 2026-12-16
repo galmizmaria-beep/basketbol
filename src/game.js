@@ -123,7 +123,23 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
     positionQuestion();
     requestAnimationFrame(()=>{if(!options.editor)questionEl.querySelector('input,button')?.focus()})
   }
-  function resultWindow(good,q,action){const st=p.resultScreen;feedback.hidden=false;feedback.classList.toggle('incorrect',!good);feedback.innerHTML='';Object.assign(feedback.style,{background:st.background,color:st.color,fontFamily:st.fontFamily,fontSize:st.fontSize+'px',width:st.width+'px',minHeight:st.height+'px',borderRadius:st.radius+'px',boxShadow:glow(st)});feedback.append(mathText(make('p'),(good?(st.correctText||t(3)):(st.incorrectText||t(4)))+(q?.explanation?' — '+q.explanation:'')));let continued=false;const next=styleButton(button(st.button||p.questionStyle.nextLabel||t(2),()=>{if(continued)return;continued=true;action()}),st.buttonStyle);feedback.append(next);if(!options.editor)next.focus()}
+  function resizeResult(st){
+    Object.assign(feedback.style,{width:st.width+'px',height:st.height+'px',fontSize:st.fontSize+'px'});
+  }
+  function resultWindow(good,q,action){
+    const st=p.resultScreen;
+    feedback.hidden=false;
+    feedback.classList.toggle('incorrect',!good);
+    feedback.innerHTML='';
+    resizeResult(st);
+    Object.assign(feedback.style,{background:st.background,color:st.color,fontFamily:st.fontFamily,borderRadius:st.radius+'px',boxShadow:glow(st)});
+    const message=good?(st.correctText||t(3)):(st.incorrectText||t(4));
+    feedback.append(mathText(make('p'),message+(q?.explanation?' — '+q.explanation:'')));
+    let continued=false;
+    const next=styleButton(button(st.button||p.questionStyle.nextLabel||t(2),()=>{if(continued)return;continued=true;action()}),st.buttonStyle);
+    feedback.append(next);
+    if(!options.editor)next.focus();
+  }
   function timeout(){
     if(locked||state!=='playing')return;
     locked=true;playSound('wrong');
@@ -160,8 +176,8 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
     const stats=`${t(11)}: ${score} · ${t(18)}: ${answeredCount}/${queue.length} · ✓ ${correctCount} · ✕ ${wrongCount} · ${p.scoring.lifeIcon||'♥'} ${lives}/${p.scoring.lives}`;
     showCover(st,st.title||t(win?9:10),stats,st.button||t(8),start,{trophy:win});
   }
-  if(options.screen==='timeout'){state='playing';timeout()}else if(['correct','incorrect'].includes(options.screen)){queue=p.questions;state='playing';court();questionEl.hidden=true;resultWindow(options.screen==='correct',null,()=>{})}else if(options.screen==='win'||options.screen==='lose'){queue=p.questions;finish(options.screen==='win')}else if(options.screen==='court'){queue=p.questions;court();questionEl.hidden=true}else if(options.screen==='title'||p.titleScreen.enabled)title();else start();
-  return {positionQuestion,destroy(){destroyed=true;clearTimers();observer.disconnect();questionObserver.disconnect();music?.pause();activeSounds.forEach(a=>{a.pause?.();try{a.stop?.()}catch{}});audioContext?.close().catch(()=>{});root.removeEventListener('pointerdown',unlockAudio);root.removeEventListener('keydown',unlockAudio);root.innerHTML=''},start};
+  if(options.screen==='timeout'){state='playing';timeout()}else if(['correct','incorrect'].includes(options.screen)){queue=p.questions;state='playing';court();questionEl.hidden=true;resultWindow(options.screen==='correct',queue.find(q=>q.id===options.questionId)||queue[0],()=>{})}else if(options.screen==='win'||options.screen==='lose'){queue=p.questions;finish(options.screen==='win')}else if(options.screen==='court'){queue=p.questions;court();questionEl.hidden=true}else if(options.screen==='title'||p.titleScreen.enabled)title();else start();
+  return {positionQuestion,resizeResult,destroy(){destroyed=true;clearTimers();observer.disconnect();questionObserver.disconnect();music?.pause();activeSounds.forEach(a=>{a.pause?.();try{a.stop?.()}catch{}});audioContext?.close().catch(()=>{});root.removeEventListener('pointerdown',unlockAudio);root.removeEventListener('keydown',unlockAudio);root.innerHTML=''},start};
 }
 function basketballArt(kind,label='') {
   if(kind==='ball')return '<svg viewBox="0 0 100 100" aria-label="'+label+'"><circle cx="50" cy="50" r="46" fill="#ed8b30" stroke="#402e21" stroke-width="4"/><path d="M4 50h92M50 4v92M16 17Q85 46 17 84M84 17Q15 46 84 84" fill="none" stroke="#593922" stroke-width="3"/></svg>';
