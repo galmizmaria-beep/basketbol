@@ -170,6 +170,39 @@ export async function runTests(){
   });
   const movedProject=await save();
   await load(B.defaults());await load(movedProject);
+  function checkFeedbackPosition(root,x,y){
+    const result=root.querySelector('.game-feedback');
+    assert.equal(result.hidden,false);
+    assert.equal(result.style.left,x+'px');
+    assert.equal(result.style.top,y+'px');
+    assert.equal(result.style.transform,'none');
+  }
+  test('Both result previews follow the dragged question after reload and resizing',()=>{
+    tab('result');
+    for(const screen of ['correct','incorrect']){
+      settings.querySelector('[data-screen="'+screen+'"]').click();
+      checkFeedbackPosition(preview,100,21);
+    }
+    change('resultScreen.width',1160);checkFeedbackPosition(preview,40,21);
+    change('resultScreen.width',560);checkFeedbackPosition(preview,100,21);
+  });
+  test('Results follow the visible question and only move enough to fit the slide',()=>{
+    const p=B.defaults();
+    p.titleScreen.enabled=false;p.audio.effects=false;
+    p.questions=[B.question('oral'),B.question('oral')];
+    Object.assign(p.questionStyle,{x:680,y:450});
+    Object.assign(p.resultScreen,{width:560,height:260});
+    const game=mount(p),body=game.document.body;
+    for(const [choice,height,y] of [[0,400,275],[1,200,415]]){
+      body.querySelector('.question-panel').offsetHeight=height;
+      game.app.positionQuestion();
+      body.querySelector('.answer-form').querySelectorAll('button')[choice].click();
+      game.advanceFrames();
+      checkFeedbackPosition(body,640,y);
+      body.querySelector('.game-feedback').querySelector('button').click();
+    }
+    game.app.destroy();
+  });
   byId('export-html').click();
   const movedHtml=await controls.downloads.filter(d=>d.blob).at(-1).blob.text();
   test('Dragged position survives reload, testing and standalone export without drag controls',()=>{
@@ -186,6 +219,10 @@ export async function runTests(){
     checkFreshQuestion(exportedGame);
     checkPosition(100,21,body);
     assert.equal(body.querySelector('.question-number').onpointerdown,undefined);
+    body.querySelector('input').checked=true;
+    body.querySelector('.answer-form').querySelector('button').click();
+    exportedGame.advanceFrames();
+    checkFeedbackPosition(body,100,21);
   });
   await load(B.defaults());
   const withExplanation=B.defaults();

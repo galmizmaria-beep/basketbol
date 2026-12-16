@@ -72,7 +72,7 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
     showCover(st,st.title||p.meta.name,st.rules,st.button||t(0),start);
   }
   function start(){clearTimers();index=score=streak=correctCount=answeredCount=wrongCount=0;lives=p.scoring.lives;seconds=p.scoring.seconds;locked=false;queue=p.scoring.random?shuffled(p.questions):[...p.questions];state='playing';startMusic();court();nextQuestion();if(p.scoring.timer&&!options.editor)tick=setInterval(()=>{if(state!=='playing'||locked)return;seconds--;updateHud();if(seconds<=0)timeout()},1000)}
-  let objectEls={},hudEl,questionEl,feedback;
+  let objectEls={},hudEl,questionEl,feedback,questionPosition;
   // Measure in slide pixels, independent of the viewport scale. A taller question
   // can move up to fit without changing the saved position for shorter questions.
   function positionQuestion(x=p.questionStyle.x,y=p.questionStyle.y){
@@ -82,9 +82,10 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
     const top=Math.max(0,Math.min(675-(questionEl.offsetHeight||0),Math.round(y)));
     questionEl.style.left=left+'px';
     questionEl.style.top=top+'px';
-    return {x:left,y:top};
+    questionPosition={x:left,y:top};
+    return questionPosition;
   }
-  const questionObserver=new ResizeObserver(()=>positionQuestion());
+  const questionObserver=new ResizeObserver(()=>{if(!questionEl.hidden)positionQuestion()});
   const unlockAudio=()=>{ensureAudio();if(state==='playing'&&p.audio.music){if(!music)startMusic();else music.play().catch(()=>{})}};root.addEventListener('pointerdown',unlockAudio);root.addEventListener('keydown',unlockAudio);
   function court(){scene.innerHTML='';background(p.scene);objectEls={};
     const floor=make('div','court-floor');floor.style.backgroundColor=p.scene.floor;floor.style.opacity=p.scene.floorOpacity;if(p.scene.lines)floor.classList.add('court-lines');scene.append(floor,make('div','arena-lights'));
@@ -133,7 +134,12 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
     }
   }
   function resizeResult(st){
-    Object.assign(feedback.style,{width:st.width+'px',height:st.height+'px',fontSize:st.fontSize+'px'});
+    // Keep the question's visible origin, even after it has been hidden for the throw.
+    const {x,y}=questionPosition||p.questionStyle;
+    const left=Math.max(0,Math.min(x,1200-st.width));
+    const top=Math.max(0,Math.min(y,675-st.height));
+    Object.assign(feedback.style,{left:left+'px',top:top+'px',transform:'none',
+      width:st.width+'px',height:st.height+'px',fontSize:st.fontSize+'px'});
   }
   function resultWindow(good,q,action){
     const st=p.resultScreen;
@@ -185,7 +191,15 @@ function mountBasketball(root, project, B = Basketball, options = {}) {
     const stats=`${t(11)}: ${score} · ${t(18)}: ${answeredCount}/${queue.length} · ✓ ${correctCount} · ✕ ${wrongCount} · ${p.scoring.lifeIcon||'♥'} ${lives}/${p.scoring.lives}`;
     showCover(st,st.title||t(win?9:10),stats,st.button||t(8),start,{trophy:win});
   }
-  if(options.screen==='timeout'){state='playing';timeout()}else if(['correct','incorrect'].includes(options.screen)){queue=p.questions;state='playing';court();questionEl.hidden=true;resultWindow(options.screen==='correct',queue.find(q=>q.id===options.questionId)||queue[0],()=>{})}else if(options.screen==='win'||options.screen==='lose'){queue=p.questions;finish(options.screen==='win')}else if(options.screen==='court'){queue=p.questions;court();questionEl.hidden=true}else if(options.screen==='title'||p.titleScreen.enabled)title();else start();
+  if(options.screen==='timeout'){state='playing';timeout()}else if(['correct','incorrect'].includes(options.screen)){
+    queue=p.questions;state='playing';court();
+    index=Math.max(0,queue.findIndex(q=>q.id===options.questionId));
+    // Measure the selected question before hiding it, just as in the actual game.
+    if(queue.length)nextQuestion();
+    questionEl.hidden=true;
+    questionEl.innerHTML='';
+    resultWindow(options.screen==='correct',queue[index],()=>{});
+  }else if(options.screen==='win'||options.screen==='lose'){queue=p.questions;finish(options.screen==='win')}else if(options.screen==='court'){queue=p.questions;court();questionEl.hidden=true}else if(options.screen==='title'||p.titleScreen.enabled)title();else start();
   return {positionQuestion,resizeResult,destroy(){destroyed=true;clearTimers();observer.disconnect();questionObserver.disconnect();music?.pause();activeSounds.forEach(a=>{a.pause?.();try{a.stop?.()}catch{}});audioContext?.close().catch(()=>{});root.removeEventListener('pointerdown',unlockAudio);root.removeEventListener('keydown',unlockAudio);root.innerHTML=''},start};
 }
 function basketballArt(kind,label='') {
