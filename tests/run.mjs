@@ -177,14 +177,33 @@ export async function runTests(){
     assert.equal(result.style.top,y+'px');
     assert.equal(result.style.transform,'none');
   }
-  test('Both result previews follow the dragged question after reload and resizing',()=>{
+  test('Both result previews stay centered after dragging, reloading and resizing',()=>{
     tab('result');
+    // The test panel is 520 × 320 at (100, 21), so its center is (360, 181).
     for(const screen of ['correct','incorrect']){
       settings.querySelector('[data-screen="'+screen+'"]').click();
-      checkFeedbackPosition(preview,100,21);
+      checkFeedbackPosition(preview,80,61);
     }
-    change('resultScreen.width',1160);checkFeedbackPosition(preview,40,21);
-    change('resultScreen.width',560);checkFeedbackPosition(preview,100,21);
+    change('resultScreen.width',1160);checkFeedbackPosition(preview,0,61);
+    change('resultScreen.width',560);checkFeedbackPosition(preview,80,61);
+    change('resultScreen.height',400);checkFeedbackPosition(preview,80,0);
+    change('resultScreen.height',240);checkFeedbackPosition(preview,80,61);
+  });
+  test('A smaller result is centered on the moved question after the throw',()=>{
+    const p=B.defaults();
+    p.titleScreen.enabled=false;p.audio.effects=false;
+    p.questions=[B.question('oral')];
+    p.questionStyle.width=555;
+    Object.assign(p.resultScreen,{width:544,height:214});
+    const game=mount(p),body=game.document.body;
+    const panel=body.querySelector('.question-panel');
+    panel.offsetHeight=369;
+    game.app.positionQuestion(579,137);
+    panel.querySelector('button').click();
+    assert.equal(panel.offsetHeight,0);
+    game.advanceFrames();
+    checkFeedbackPosition(body,584.5,214.5);
+    game.app.destroy();
   });
   test('Results follow the visible question and only move enough to fit the slide',()=>{
     const p=B.defaults();
@@ -193,7 +212,7 @@ export async function runTests(){
     Object.assign(p.questionStyle,{x:680,y:450});
     Object.assign(p.resultScreen,{width:560,height:260});
     const game=mount(p),body=game.document.body;
-    for(const [choice,height,y] of [[0,400,275],[1,200,415]]){
+    for(const [choice,height,y] of [[0,400,345],[1,200,415]]){
       body.querySelector('.question-panel').offsetHeight=height;
       game.app.positionQuestion();
       body.querySelector('.answer-form').querySelectorAll('button')[choice].click();
@@ -222,7 +241,7 @@ export async function runTests(){
     body.querySelector('input').checked=true;
     body.querySelector('.answer-form').querySelector('button').click();
     exportedGame.advanceFrames();
-    checkFeedbackPosition(body,100,21);
+    checkFeedbackPosition(body,80,61);
   });
   await load(B.defaults());
   const withExplanation=B.defaults();
@@ -298,6 +317,133 @@ export async function runTests(){
     tab(name==='title'?'title':'final');
     if(name!=='title')settings.querySelector('[data-screen="'+name+'"]').click();
   };
+  const legacy=B.defaults();
+  delete legacy.sharedFinalStyle;
+  for(const screen of [legacy.winScreen,legacy.loseScreen,legacy.timeoutScreen]){
+    delete screen.image;
+    delete screen.imageHeight;
+  }
+  legacy.titleScreen.enabled=false;
+  legacy.questions=[B.question('oral')];
+  await load(legacy);
+  test('Victory has no built-in trophy or placeholder in older projects',()=>{
+    show('win');
+    assert(!preview.textContent.includes('🏆'));
+    assert.equal(preview.querySelector('.game-cover').firstChild.tagName,'H1');
+  });
+  const gif='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+  controls.env.FileReader=class{readAsDataURL(file){this.result=file.data;this.onload()}};
+  async function uploadFinal(name,data){
+    const upload=settings.querySelector('[data-media="'+name+'Screen.image"]');
+    upload.files=[{name:name+'.gif',type:'image/gif',size:34,data}];
+    upload.onchange();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  await uploadFinal('win',gif);
+  const prizeProject=await save();
+  await load(prizeProject);
+  test('Uploaded image appears only above the victory title after JSON reload',()=>{
+    for(const name of covers){
+      show(name);
+      const cover=preview.querySelector('.game-cover');
+      if(name==='win'){
+        assert.equal(cover.firstChild.src,gif);
+        assert.equal(cover.children[1].tagName,'H1');
+      }else assert.equal(cover.querySelector('.final-image'),null);
+    }
+  });
+  byId('export-html').click();
+  const prizeHtml=await controls.downloads.filter(d=>d.blob).at(-1).blob.text();
+  test('Custom victory image survives export and can be removed in the editor',()=>{
+    const game=environment(),body=game.document.body;
+    game.parseHTML(body,'<main id="game"></main>');
+    vm.runInContext(prizeHtml.match(/<script>([\s\S]*?)<\/script>/)[1],vm.createContext(game.env));
+    body.querySelector('.answer-form').querySelector('button').click();
+    game.advanceFrames();
+    body.querySelector('.game-feedback').querySelector('button').click();
+    assert.equal(body.querySelector('.final-image').src,gif);
+    show('win');
+    settings.querySelector('[data-clear-media="winScreen.image"]').click();
+    assert.equal(preview.querySelector('.game-cover').firstChild.tagName,'H1');
+  });
+  const control=path=>settings.querySelector('[data-path="'+path+'"]');
+  function toggle(path,checked){
+    const box=control(path);
+    box.checked=checked;
+    box.dispatch('change');
+  }
+  const loseGif=gif.replace('AIAAAAAA','AIAAAP8A'),timeoutGif=gif.replace('AAP///','A/////');
+  prizeProject.scoring.seconds=1;
+  prizeProject.scoring.timeout='end';
+  await load(prizeProject);
+  await uploadFinal('lose',loseGif);
+  await uploadFinal('timeout',timeoutGif);
+  test('Linking takes the selected style, skips the disabled timer and undoes in one step',()=>{
+    assert.equal(control('sharedFinalStyle').checked,false);
+    change('loseScreen.titleSize',67);
+    change('loseScreen.buttonStyle.width',325);
+    toggle('sharedFinalStyle',true);
+    assert.equal(Number(control('winScreen.titleSize').value),67);
+    assert.equal(Number(control('winScreen.buttonStyle.width').value),325);
+    assert.equal(Number(control('timeoutScreen.titleSize').value),54);
+    byId('undo').click();
+    assert.equal(control('sharedFinalStyle').checked,false);
+    assert.equal(Number(control('winScreen.titleSize').value),54);
+    byId('redo').click();
+    change('timeoutScreen.titleSize',48);
+    assert.equal(Number(control('loseScreen.titleSize').value),67);
+  });
+  test('Enabling the timer joins the current style and edits propagate from all three screens',()=>{
+    tab('scoring');toggle('scoring.timer',true);
+    show('timeout');
+    assert.equal(preview.querySelector('h1').style.fontSize,'67px');
+    change('timeoutScreen.imageHeight',116);
+    change('winScreen.buttonStyle.color','#773300');
+    change('loseScreen.textColor','#fffabc');
+    change('loseScreen.glowSize',43);
+    change('timeoutScreen.button','Завершить');
+    for(const name of ['win','lose','timeout']){
+      assert.equal(Number(control(name+'Screen.imageHeight').value),116);
+      assert.equal(control(name+'Screen.buttonStyle.color').value,'#773300');
+      assert.equal(control(name+'Screen.textColor').value,'#fffabc');
+      assert.equal(Number(control(name+'Screen.glowSize').value),43);
+    }
+  });
+  const linked=await save();
+  await load(linked);
+  test('Shared appearance preserves each image and caption across save and reload',()=>{
+    assert.equal(control('sharedFinalStyle').checked,true);
+    for(const [name,data] of Object.entries({win:gif,lose:loseGif,timeout:timeoutGif})){
+      show(name);
+      const image=preview.querySelector('.final-image');
+      assert.equal(image.src,data);
+      assert.equal(image.style.height,'116px');
+      assert.equal(preview.querySelector('.game-button').textContent,
+        name==='timeout'?'Завершить':prizeProject[name+'Screen'].button);
+    }
+  });
+  byId('export-html').click();
+  const linkedHtml=await controls.downloads.filter(d=>d.blob).at(-1).blob.text();
+  test('Export uses the custom time and loss images with the shared button styling',()=>{
+    const game=environment(),body=game.document.body;
+    game.parseHTML(body,'<main id="game"></main>');
+    vm.runInContext(linkedHtml.match(/<script>([\s\S]*?)<\/script>/)[1],vm.createContext(game.env));
+    [...game.timers.values()][0]();
+    assert.equal(body.querySelector('.final-image').src,timeoutGif);
+    body.querySelector('.game-button').click();
+    assert.equal(body.querySelector('.final-image').src,loseGif);
+    assert.equal(body.querySelector('.game-button').style.background,'#773300');
+  });
+  test('Disabling the timer or unlinking makes subsequent edits independent',()=>{
+    tab('scoring');toggle('scoring.timer',false);show('win');
+    change('winScreen.titleSize',49);
+    assert.equal(Number(control('timeoutScreen.titleSize').value),67);
+    assert.equal(Number(control('loseScreen.titleSize').value),49);
+    toggle('sharedFinalStyle',false);
+    change('loseScreen.buttonStyle.width',210);
+    assert.equal(Number(control('winScreen.buttonStyle.width').value),325);
+  });
+  await load(B.defaults());
   function checkCover(root,heading,subtitle,button){
     noBall(root);
     assert.equal(root.querySelector('h1').style.fontSize,heading+'px');
@@ -384,7 +530,7 @@ export async function runTests(){
     }
   }
   test('Every range and number control writes only its own project field',()=>{
-    assert.equal(ranges,52);assert.equal(numbers,50);
+    assert.equal(ranges,52);assert.equal(numbers,53);
   });
   tab('scene');
   for(const field of byId('inspector').querySelectorAll('[data-path]')){

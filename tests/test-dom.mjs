@@ -11,6 +11,8 @@ export function environment(){
       this.classList={add:(...names)=>{this.className=[...new Set([...(this.className||'').split(' '),...names])].filter(Boolean).join(' ')},remove:(...names)=>{this.className=(this.className||'').split(' ').filter(n=>!names.includes(n)).join(' ')},toggle:(name,on)=>{if(on??!(this.className||'').split(' ').includes(name))this.classList.add(name);else this.classList.remove(name)}};
     }
     append(...nodes){for(let n of nodes){if(typeof n==='string')n=document.createTextNode(n);n.parentNode=this;this.children.push(n)}}
+    get offsetHeight(){return this.hidden?0:this._height??(this.className==='question-panel'?320:0)}
+    set offsetHeight(height){this._height=height}
     get firstChild(){return this.children[0]||null}get lastChild(){return this.children.at(-1)||null}
     remove(){if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(n=>n!==this);this.parentNode=null}
     set textContent(t){this.children=[];this._text=String(t)}get textContent(){return this._text+this.children.map(c=>c.textContent).join('')}

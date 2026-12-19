@@ -3,6 +3,9 @@
   const B=Basketball,$=id=>document.getElementById(id),e=B.escape;
   let project=B.defaults(),tab='project',selected='player',selectedQ=project.questions[0].id,testing=false,game=null,history=[],future=[],autosaveTimer=null,db=null,saveQueue=Promise.resolve(),revision=0,preparedEmbed=null;
   const previewScreens={final:'win',result:'correct'};
+  const finalScreens={win:'Победа',lose:'Поражение',timeout:'Время закончилось'};
+  const finalStyleKeys=['color','textColor','fontFamily','titleSize','subtitleSize','imageHeight',
+    'backgroundOpacity','glowColor','glowSize','glowStrength','buttonStyle'];
   const sections={project:'Проект',title:'Титульный лист',scene:'Игровая площадка',player:'Герой',equipment:'Кольцо и мяч',questions:'Задания',style:'Стиль заданий',result:'Верно / неверно',hud:'Оформление индикаторов',scoring:'Жизни, таймер, бонусы',audio:'Звуки',final:'Финальные экраны',accessibility:'Доступность',export:'Экспорт'};
   const soundEvents={question:'Задание',correct:'Верно',wrong:'Неверно',throw:'Бросок',swish:'Попадание',miss:'Промах',impact:'Удар о кольцо / отскок',life:'Потеря жизни',bonus:'Бонус',win:'Победа',lose:'Поражение',music:'Музыка'};
   function toast(text){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,6000)}
@@ -13,7 +16,37 @@
     previewScreens.final=screen;
     return true;
   }
-  function set(path,value){selectCover(path);const keys=path.split('.'),last=keys.pop();let cur=project;keys.forEach(k=>cur=cur[k]);cur[last]=value}
+  function syncFinalStyle(path){
+    if(path==='scoring.timer'&&!project.scoring.timer)return;
+    const screens=['winScreen','loseScreen'];
+    if(project.scoring.timer)screens.push('timeoutScreen');
+    let [source,key]=path.split('.');
+    const initialize=path==='sharedFinalStyle'||path==='scoring.timer';
+    if(initialize){
+      source=path==='sharedFinalStyle'?previewScreens.final+'Screen':'winScreen';
+      if(!screens.includes(source))source='winScreen';
+    }else if(!screens.includes(source)||!finalStyleKeys.includes(key))return;
+    for(const target of screens){
+      if(target===source)continue;
+      for(const field of initialize?finalStyleKeys:[key]){
+        project[target][field]=B.clone(project[source][field]);
+      }
+      // Keep the active input focused while mirroring its value in the other panels.
+      if(!initialize){
+        const otherPath=target+path.slice(source.length);
+        const input=$('settings').querySelector('[data-path="'+otherPath+'"]');
+        if(input)input.value=get(otherPath);
+      }
+    }
+  }
+  function set(path,value){
+    selectCover(path);
+    const keys=path.split('.'),last=keys.pop();
+    let cur=project;
+    keys.forEach(k=>cur=cur[k]);
+    cur[last]=value;
+    if(project.sharedFinalStyle)syncFinalStyle(path);
+  }
   function commit(){preparedEmbed=null;history.push(B.clone(project));if(history.length>80)history.shift();future=[];revision++;buttons()}
   function buttons(){$('undo').disabled=!history.length||testing;$('redo').disabled=!future.length||testing;$('test').disabled=testing;$('preview').disabled=!testing}
   function changed(rebuild=false){scheduleSave();renderPreview();renderInspector();size();if(rebuild)renderSettings()}
@@ -65,7 +98,28 @@
     if(tab==='hud')for(const [key,label] of [['lives','Жизни'],['timer','Таймер'],['score','Баллы']])h+='<h3>'+label+'</h3>'+panelControls('hudStyle.'+key);
     if(tab==='result')h+='<button data-screen="correct">Показать «Верно»</button><button data-screen="incorrect">Показать «Неверно»</button>'+panelControls('resultScreen')+field('Верно (пусто = перевод)','resultScreen.correctText')+field('Неверно (пусто = перевод)','resultScreen.incorrectText')+'<h3>Кнопка продолжения</h3>'+field('Надпись кнопки (пусто = перевод)','resultScreen.button')+buttonControls('resultScreen.buttonStyle');
     if(tab==='audio'){h+=field('Общая громкость, %','audio.volume','range','min="0" max="100"')+check('Эффекты','audio.effects')+check('Музыка','audio.music')+help('Встроены разные эффекты: верный ответ, ошибка, бросок, удар и попадание в сетку. Звук включается первым нажатием. Свой файл заменяет встроенный эффект.');for(const [event,label] of Object.entries(soundEvents))h+=media(label,'audio.assets.'+event,true)}
-    if(tab==='final')for(const [key,label] of [['winScreen','Победа'],['loseScreen','Повторная попытка'],['timeoutScreen','Время закончилось']])h+=`<h3>${label}</h3><button data-screen="${key==='winScreen'?'win':key==='loseScreen'?'lose':'timeout'}">Показать экран</button>`+field('Заголовок (пусто = перевод)',key+'.title')+area('Подзаголовок',key+'.subtitle')+field('Цвет фона',key+'.color','color')+field('Цвет текста экрана',key+'.textColor','color')+field('Цвет свечения окна',key+'.glowColor','color')+field('Размер свечения окна',key+'.glowSize','range','min="0" max="100"')+field('Сила свечения окна',key+'.glowStrength','range','min="0" max="1" step=".05"')+fontControl(key+'.fontFamily')+field('Размер заголовка',key+'.titleSize','number','min="20" max="90"')+field('Размер подзаголовка',key+'.subtitleSize','number','min="14" max="48"')+field('Непрозрачность фона',key+'.backgroundOpacity','range','min="0" max="1" step=".05"')+media('Фон / GIF',key+'.background')+'<h3>Кнопка экрана «'+label+'»</h3>'+field('Надпись на кнопке',key+'.button')+buttonControls(key+'.buttonStyle');
+    if(tab==='final'){
+      h+=check('Единое оформление финальных экранов','sharedFinalStyle')
+        +help(project.scoring.timer?'Общий стиль для победы, поражения и экрана «Время закончилось».':'Общий стиль для победы и поражения. Включите таймер, чтобы добавить экран «Время закончилось».')
+        +help(project.sharedFinalStyle?'Меняйте цвета, шрифты, размеры и свечение на любом из связанных экранов. Кнопки тоже меняются вместе. Тексты и изображения у каждого экрана свои.':'Выберите образец кнопкой «Показать экран» и поставьте галочку. Тексты и изображения сохранятся.');
+      for(const [name,label] of Object.entries(finalScreens)){
+        const key=name+'Screen';
+        h+=`<h3>${label}</h3><button data-screen="${name}">Показать экран</button>`
+          +media('Картинка над заголовком',key+'.image')
+          +field('Высота картинки, px',key+'.imageHeight','number','min="30" max="300"')
+          +field('Заголовок (пусто = перевод)',key+'.title')+area('Подзаголовок',key+'.subtitle')
+          +field('Цвет фона',key+'.color','color')+field('Цвет текста экрана',key+'.textColor','color')
+          +field('Цвет свечения окна',key+'.glowColor','color')
+          +field('Размер свечения окна',key+'.glowSize','range','min="0" max="100"')
+          +field('Сила свечения окна',key+'.glowStrength','range','min="0" max="1" step=".05"')
+          +fontControl(key+'.fontFamily')
+          +field('Размер заголовка',key+'.titleSize','number','min="20" max="90"')
+          +field('Размер подзаголовка',key+'.subtitleSize','number','min="14" max="48"')
+          +field('Непрозрачность фона',key+'.backgroundOpacity','range','min="0" max="1" step=".05"')
+          +media('Фон / GIF',key+'.background')+'<h3>Кнопка экрана «'+label+'»</h3>'
+          +field('Надпись на кнопке',key+'.button')+buttonControls(key+'.buttonStyle');
+      }
+    }
     if(tab==='accessibility')h+=check('Уменьшить анимацию','accessibility.reducedMotion')+check('Высокий контраст','accessibility.contrast')+field('Масштаб текста задания','accessibility.textScale','range','min="1" max="1.5" step="0.05"')+help('Системный prefers-reduced-motion учитывается автоматически. Все задания доступны с клавиатуры; в сортировке используйте кнопки ↑ и ↓. Время и действие при его истечении задаются в разделе «Жизни, таймер, бонусы».')+help('В редакторе: стрелки — сдвиг на 1 px, Shift + стрелки — на 10 px. Ctrl/⌘ Z — отмена. Ctrl/⌘ Shift Z — повтор.');
     if(tab==='export'){const errors=validation();h+='<div class="export-report">'+e(errors.length?errors.join('\n'):'✓ Проект готов к экспорту')+'</div>'+help('HTML содержит только игру, встроенные медиа и выбранный язык. Редактор, история изменений и авторский подвал в игру не попадают.')+`<div class="export-report">Проект: ${formatBytes(new Blob([JSON.stringify(project)]).size)}\nАвтономная игра: ${formatBytes(new Blob([exportHTML()]).size)}</div>`+'<div class="panel-actions"><button data-action="export">Скачать HTML</button><button data-action="copy">Копировать для Genially</button></div>'+check('Ассеты из GitHub — компактная вставка','exportSettings.hostBuiltins')+help('Только для облегчённой вставки: встроенные изображения загружаются из репозитория. Выключите, если все медиа должны находиться в коде.')+'<div class="panel-actions"><button data-action="optimize">Облегчить код для Genially</button></div>'+help('Облегчение сжимает именно код вставки и его изображения. Оригинал проекта не меняется. Сравнение размеров появится после сжатия.');}
     $('settings').innerHTML=h;bindSettings();
@@ -111,6 +165,7 @@
         if(testing){testing=false;game?.destroy()}
         commit();
         set(path,value);
+        if(path==='sharedFinalStyle'){changed(true);return}
         if(path.endsWith('.correct')&&value){const m=path.match(/^questions\.(\d+)\.options\.(\d+)\.correct$/);if(m&&project.questions[m[1]].type==='single')project.questions[m[1]].options.forEach((o,i)=>o.correct=i===Number(m[2]))}if(path.endsWith('.type')){const q=project.questions[Number(path.split('.')[1])];if(q.type==='single')q.options.forEach((o,i)=>o.correct=i===0)}changed(path==='language'||path.endsWith('.type')||path.endsWith('.correct'));
       }
       const live=el.tagName==='TEXTAREA'||['text','color','range','number'].includes(el.type);
@@ -230,7 +285,7 @@
   }
   const readData=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});
   const loadImage=src=>new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Не удалось прочитать изображение'));i.src=src});
-  function validation(){const errors=B.validate(project);const clean=B.compact(project);for(const [id,a] of Object.entries(clean.assets))if(!B.allowedAsset(a))errors.push('Некорректное медиа: '+a.name);const refs=new Set([project.scene.background,project.titleScreen.background,project.winScreen.background,project.loseScreen.background,project.timeoutScreen.background,project.player.idle,project.player.success,project.player.miss,project.scoring.lifeAsset,...project.scene.objects.map(o=>o.asset),...project.questions.flatMap(q=>[q.asset,...q.options.map(o=>o.asset)]),...Object.values(project.audio.assets)].filter(Boolean));refs.forEach(id=>{if(!project.assets[id])errors.push('Медиа не найдено: '+id)});return errors}
+  function validation(){const errors=B.validate(project);const clean=B.compact(project);for(const [id,a] of Object.entries(clean.assets))if(!B.allowedAsset(a))errors.push('Некорректное медиа: '+a.name);const refs=new Set([project.scene.background,project.titleScreen.background,project.winScreen.background,project.winScreen.image,project.loseScreen.background,project.loseScreen.image,project.timeoutScreen.background,project.timeoutScreen.image,project.player.idle,project.player.success,project.player.miss,project.scoring.lifeAsset,...project.scene.objects.map(o=>o.asset),...project.questions.flatMap(q=>[q.asset,...q.options.map(o=>o.asset)]),...Object.values(project.audio.assets)].filter(Boolean));refs.forEach(id=>{if(!project.assets[id])errors.push('Медиа не найдено: '+id)});return errors}
   function download(name,text,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
   const safeJSON=value=>JSON.stringify(value).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
   function exportHTML(input=project,light=project.exportSettings.light){const p=B.compact(input);const lang=B.words[p.language]||B.words.ru;const script=BUNDLE.math+'\nconst Basketball={clone:'+B.clone.toString()+',escape:'+B.escape.toString()+',check:'+B.check.toString()+',words:'+safeJSON({[p.language]:lang})+'};';const runtime=light?BUNDLE.game.split('\n').map(line=>line.trim()).filter(line=>line&&!line.startsWith('//')).join('\n'):BUNDLE.game;const css=light?BUNDLE.css.replace(/\s+/g,' ').replace(/\s*([{}:;,])\s*/g,'$1'):BUNDLE.css;return '<!doctype html>\n<html lang="'+e(p.language)+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(p.meta.name)+'</title><style>html,body{margin:0;background:#102c35;min-height:100%;display:grid;place-items:center}body{width:100%}#game{width:min(100vw,177.777vh)}'+css+'</style></head><body><main id="game" aria-label="'+e(p.meta.name)+'"></main><script>'+script+'\n'+runtime+'\nmountBasketball(document.getElementById("game"),'+safeJSON(p)+');<\/script></body></html>'}
